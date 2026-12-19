@@ -248,6 +248,15 @@ h1 span {
   cursor: zoom-in;
   border-radius: 34px;
 }
+.demo-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  border-radius: inherit;
+  cursor: zoom-in;
+}
 .window {
   display: block;
   margin: auto;
@@ -481,7 +490,7 @@ h1 span {
 .section {
   max-width: 1160px;
   margin: auto;
-  padding: 120px 48px;
+  padding: 112px 48px 64px;
   display: grid;
   gap: 9%;
 }
@@ -533,21 +542,6 @@ details p {
   line-height: 1.55;
   padding: 0 12px 24px 0;
   color: var(--quiet);
-}
-details p a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.keys {
-  white-space: nowrap;
-}
-kbd {
-  padding: 1px 5px;
-  border-radius: 5px;
-  box-shadow: 0 1px 2px #1324471f;
-  border: 1px solid #d2e0ef;
-  font: inherit;
-  font-size: 14px;
 }
 .illustrations {
   display: grid;
@@ -666,14 +660,6 @@ kbd {
   width: 12%;
   margin-right: 4%;
   border-radius: 4px;
-}
-.faq {
-  grid-template-columns: 0.8fr 1.3fr;
-  border-top: 1px solid var(--line);
-  padding-top: 92px;
-}
-.faq h2 {
-  padding-top: 10px;
 }
 footer {
   padding: 92px 24px 72px;
@@ -1003,9 +989,6 @@ body:has(dialog[open]) {
     max-width: 470px;
     font-size: 18px;
   }
-  .wide {
-    display: none;
-  }
   .primary,
   .secondary {
     height: 51px;
@@ -1047,9 +1030,6 @@ body:has(dialog[open]) {
   .flow span {
     padding: 3% 6%;
     font-size: 3.9cqw;
-  }
-  .faq {
-    gap: 18px;
   }
   .options {
     margin-top: 17px;

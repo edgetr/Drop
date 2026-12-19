@@ -1,18 +1,21 @@
 const dialog = document.querySelector("dialog");
 const steps = [
   [
-    "Shake to open",
-    "Start dragging a file in Finder. Shake the pointer from side to side to bring Drop to you. You can also press Control–Option–D.",
+    "Shake to summon",
+    "Start dragging a photo or video from any folder. Give the cursor a quick wiggle, and Drop glides right up beside it.",
   ],
   [
-    "Drop in a file",
-    "Release the file over the shelf. Add more from other folders, or paste with Command–V.",
+    "Set it on the shelf",
+    "Let go to park it there while you keep looking. Add a few more files from other folders whenever you find them.",
   ],
   [
-    "Make a copy",
-    "Choose Convert to MP4 for a MOV. Drop puts the new video next to the original, ready to use.",
+    "Make a copy to share",
+    "Click Convert to MP4. Drop places a fresh, shareable copy right beside your original clip.",
   ],
-  ["Drag it out", "Drag the MP4 to a folder or another app. You can also press Command–S to save a copy."],
+  [
+    "Drag it where it belongs",
+    "Pull the finished video straight into a folder, an email, or a chat—or click Save to keep a copy.",
+  ],
 ];
 let step = 0;
 function display(index) {

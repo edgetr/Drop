@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#9adaff" />
-    <title>Drop — A floating file shelf for Mac</title>
+    <title>Drop — A floating shelf for your Mac</title>
     <meta
       name="description"
-      content="Gather files from different folders, convert photos and videos, then drag them anywhere. Drop is a free, open-source menu bar app for Apple silicon Macs."
+      content="Gather files from different folders, convert photos and videos, and drag them anywhere. A free floating shelf for your Mac."
     />
     <link rel="icon" href="drop.png" />
     <link rel="preload" as="image" href="coast.webp" />
@@ -86,7 +86,6 @@
           <nav aria-label="Main">
             <a href="#features">Features</a>
             <button data-demo>How it works</button>
-            <a href="#faq">FAQ</a>
           </nav>
           <a class="github" href="https://github.com/edgetr/Drop"
             ><svg aria-hidden="true"><use href="#github" /></svg>GitHub<svg
@@ -107,8 +106,8 @@
         <div class="pitch">
           <h1 id="headline">Drop it here<span>.</span></h1>
           <p>
-            A floating shelf for your Mac. Collect files, convert media,<br class="wide" />
-            and drag everything where it needs to go.
+            A floating shelf for your Mac. Gather files as you browse, convert photos or videos, and drop them
+            anywhere.
           </p>
           <div class="actions">
             <a class="primary" href="https://github.com/edgetr/Drop/releases/download/v1.2/Drop-1.2.dmg"
@@ -118,13 +117,10 @@
               <svg aria-hidden="true"><use href="#play" /></svg>See it in action
             </button>
           </div>
-          <div class="meta">Free &amp; open source <span>·</span> macOS 26+ <span>·</span> Apple silicon</div>
+          <div class="meta">Free <span>·</span> Apple silicon <span>·</span> macOS 26+</div>
         </div>
-        <button
-          class="scene"
-          data-demo
-          aria-label="See a walkthrough of collecting, converting and saving a file in Drop"
-        >
+        <div class="scene">
+          <button class="demo-overlay" data-demo aria-label="See a quick walkthrough of Drop"></button>
           <span class="prop pictures">
             <img src="amalfi.webp" width="120" height="98" alt="" />
             <img src="alps.webp" width="120" height="98" alt="" />
@@ -175,40 +171,38 @@
             ></span>
           </span>
           <svg class="pointer" aria-hidden="true" viewBox="0 0 60 64"><use href="#cursor" /></svg>
-        </button>
+        </div>
       </section>
       <section class="features section" id="features" aria-labelledby="tools">
         <div class="feature-text">
-          <h2 id="tools">One shelf,<br />many little tricks.</h2>
+          <h2 id="tools">A place to set<br />things down.</h2>
           <div class="options">
             <details name="feature" open>
-              <summary>Gather files from anywhere</summary>
+              <summary>Gather files as you go</summary>
               <p>
-                Shake the pointer while dragging in Finder, or press
-                <span class="keys" role="img" aria-label="Control Option D"
-                  ><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>D</kbd></span
-                >. Add files from different folders, then drag the whole batch into another app.
+                Give the cursor a quick shake while dragging to bring Drop right to you, pile everything on
+                the shelf, and drop the whole stack into an email or message at once.
               </p>
             </details>
             <details name="feature">
               <summary>Convert photos and videos</summary>
               <p>
-                Turn HEIC photos into JPEGs or a MOV into an MP4. Choose a format, then save the new copies.
-                The originals stay where they are.
+                Need a JPEG for a form or an MP4 for a chat? Drop turns your iPhone photos and screen
+                recordings into ready-to-share copies right on your Mac, leaving your originals untouched.
               </p>
             </details>
             <details name="feature">
-              <summary>Save a workflow</summary>
+              <summary>Save steps you repeat</summary>
               <p>
-                Convert a clip, normalize its audio, rename it and export it to your favorite folder. Save the
-                steps to use again next time.
+                Always converting clips to MP4, evening out the sound, renaming them, and filing them away?
+                Group those steps once and run them with a click the next time you need them.
               </p>
             </details>
             <details name="feature">
-              <summary>Find something you copied</summary>
+              <summary>Find what you copied</summary>
               <p>
-                Turn on clipboard history to search copied text, links, images and files with
-                Control–Option–V. Choose how long to keep them, or clear them at any time.
+                Turn on clipboard history whenever you want it to pull back recent text, links, images, and
+                files, and clear it anytime.
               </p>
             </details>
           </div>
@@ -227,7 +221,7 @@
             <span><img src="alps.webp" alt="" />HEIC</span>→<span><img src="alps.webp" alt="" />JPEG</span>
           </div>
           <div class="art flow" hidden>
-            <span>Convert to MP4</span><span>Normalize audio</span><span>Rename files</span
+            <span>Convert to MP4</span><span>Even out audio</span><span>Rename files</span
             ><span>Save to Movies</span>
           </div>
           <div class="art clipboard" hidden>
@@ -238,65 +232,16 @@
           </div>
         </div>
       </section>
-      <section class="faq section" id="faq" aria-labelledby="questions">
-        <h2 id="questions">Good to know.</h2>
-        <div>
-          <details>
-            <summary>Is Drop free?</summary>
-            <p>
-              Yes. Drop is free and open source under the GNU GPLv3. There’s no account or subscription. You
-              can <a href="https://github.com/edgetr/Drop">view the source on GitHub</a>.
-            </p>
-          </details>
-          <details>
-            <summary>Will it run on my Mac?</summary>
-            <p>
-              Drop requires an Apple silicon Mac running macOS 26 or later. You can check your chip and macOS
-              version in the Apple menu under About This Mac.
-            </p>
-          </details>
-          <details>
-            <summary>How do I install it?</summary>
-            <p>
-              Open the downloaded DMG, drag Drop into Applications, then open Drop from there. Look for the
-              stack icon in the menu bar. Drop is Developer ID signed and notarized by Apple.
-            </p>
-          </details>
-          <details>
-            <summary>Do my files leave my Mac?</summary>
-            <p>
-              Conversions run locally. Clipboard history is off by default. QR sharing only starts when you
-              choose it. It creates a temporary, unencrypted download link on your network, so use it on a
-              trusted network. Automatic update checks contact GitHub without sending your files.
-            </p>
-          </details>
-          <details>
-            <summary>What happens to my originals?</summary>
-            <p>
-              Drop references your files in place. Actions create new copies. Save or drag out the results you
-              want to keep before clearing the shelf.
-            </p>
-          </details>
-          <details>
-            <summary>How do updates work?</summary>
-            <p>
-              Drop checks GitHub about every four hours while running and installs downloaded updates when you
-              quit. To check sooner, choose Check for Updates in the menu. You can disable automatic updates
-              in Settings.
-            </p>
-          </details>
-        </div>
-      </section>
     </main>
     <footer>
       <img src="drop.png" alt="" width="72" height="72" />
-      <h2>Make room for Drop.</h2>
+      <h2>Keep Drop close by.</h2>
       <a class="primary" href="https://github.com/edgetr/Drop/releases/download/v1.2/Drop-1.2.dmg"
         ><svg aria-hidden="true"><use href="#apple" /></svg>Download for Mac</a
       >
       <nav aria-label="More">
-        <a href="https://github.com/edgetr/Drop/releases">Release notes</a
-        ><a href="https://github.com/edgetr/Drop/issues">Report an issue</a><a href="#top">Back to top ↑</a>
+        <a href="https://edgetr.tech/#drop">Made by Edgetr</a
+        ><a href="https://github.com/edgetr/Drop">GitHub</a><a href="#top">Back to top ↑</a>
       </nav>
     </footer>
     <dialog aria-labelledby="demo-title">
