@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#9adaff" />
+    <title>Drop — A floating file shelf for Mac</title>
+    <meta
+      name="description"
+      content="Gather files from different folders, convert photos and videos, then drag them anywhere. Drop is a free, open-source menu bar app for Apple silicon Macs."
+    />
+    <link rel="icon" href="drop.png" />
+    <link rel="preload" as="image" href="coast.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body id="top">
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      style="position: absolute; width: 0; height: 0"
+      aria-hidden="true"
+    >
+      <symbol id="apple" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M17.1.6c.15 1.45-.55 2.9-1.35 3.85-1 1.15-2.32 1.86-3.67 1.74-.18-1.2.46-2.72 1.38-3.75C14.33 1.47 15.82.7 17.1.6ZM21.6 17c-.53 1.47-.82 2.14-1.58 3.3-1.07 1.67-2.55 3.73-4.43 3.2-2.2-.63-2.98-1.69-5.85-.38-1.98.9-3.13.45-4.55-1.38C1.44 16.84.66 11.04 3.93 7.96c1.8-1.7 4.13-2.06 6.69-.96 1.33.57 1.89.5 3.17-.02 2.65-1.13 5.43-1.01 7.35 1.48-3.77 2.27-3.34 6.97.46 8.54Z"
+        />
+      </symbol>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.44 9.8 8.2 11.38.6.11.82-.26.82-.58v-2.27c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.31-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.62-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.33c0 .32.22.7.83.58A12 12 0 0 0 24 12.5C24 5.9 18.63.5 12 .5Z"
+        />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M6 5q0-3 2.6-1.5l12 7q2.5 1.5 0 3l-12 7Q6 22 6 19Z" fill="currentColor" />
+      </symbol>
+      <symbol id="cursor" viewBox="0 0 60 64">
+        <path
+          d="M5 3 46 34 28 36 19 53Z"
+          stroke="white"
+          stroke-width="3.8"
+          stroke-linejoin="round"
+          fill="#101318"
+        />
+        <circle cx="43" cy="45" r="14" stroke="white" stroke-width="2.6" fill="#22bd53" />
+        <path stroke="white" stroke-linecap="round" stroke-width="3.3" d="M43 38v14m-7-7h14" />
+      </symbol>
+      <defs>
+        <linearGradient id="back" x2="0" y2="1">
+          <stop stop-color="#53cef9" />
+          <stop offset=".25" stop-color="#158ee3" />
+          <stop offset="1" stop-color="#157ddc" />
+        </linearGradient>
+        <linearGradient id="front" x2=".16" y2="1">
+          <stop stop-color="#b3eeff" />
+          <stop offset=".14" stop-color="#80ddff" />
+          <stop offset="1" stop-color="#40a6f7" />
+        </linearGradient>
+      </defs>
+      <symbol id="folder" viewBox="0 0 180 152">
+        <path
+          fill="url(#back)"
+          d="M6 126V21Q6 8 19 8H61Q66 8 71 13L79 21H161Q174 21 174 34V126Q174 140 160 140H20Q6 140 6 126Z"
+        />
+        <rect x="10" y="29" width="160" height="103" rx="10" fill="#dff6ff" />
+        <rect x="8" y="34" width="164" height="99" rx="10" fill="white" />
+        <rect x="4" y="39" width="172" height="104" rx="13" fill="#1587dd" />
+        <rect
+          x="4"
+          y="38"
+          width="172"
+          height="103"
+          rx="13"
+          fill="url(#front)"
+          stroke="#fff"
+          stroke-opacity=".48"
+          stroke-width="2"
+        />
+      </symbol>
+    </svg>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <header>
+          <a class="brand" href="#top"><img src="drop.png" width="42" height="42" alt="" />Drop</a>
+          <nav aria-label="Main">
+            <a href="#features">Features</a>
+            <button data-demo>How it works</button>
+            <a href="#faq">FAQ</a>
+          </nav>
+          <a class="github" href="https://github.com/edgetr/Drop"
+            ><svg aria-hidden="true"><use href="#github" /></svg>GitHub<svg
+              class="arrow"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 13 13 3M4 3h9v9"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                fill="none"
+              /></svg
+          ></a>
+        </header>
+        <div class="pitch">
+          <h1 id="headline">Drop it here<span>.</span></h1>
+          <p>
+            A floating shelf for your Mac. Collect files, convert media,<br class="wide" />
+            and drag everything where it needs to go.
+          </p>
+          <div class="actions">
+            <a class="primary" href="https://github.com/edgetr/Drop/releases/download/v1.2/Drop-1.2.dmg"
+              ><svg aria-hidden="true"><use href="#apple" /></svg>Download for Mac</a
+            >
+            <button class="secondary" data-demo>
+              <svg aria-hidden="true"><use href="#play" /></svg>See it in action
+            </button>
+          </div>
+          <div class="meta">Free &amp; open source <span>·</span> macOS 26+ <span>·</span> Apple silicon</div>
+        </div>
+        <button
+          class="scene"
+          data-demo
+          aria-label="See a walkthrough of collecting, converting and saving a file in Drop"
+        >
+          <span class="prop pictures">
+            <img src="amalfi.webp" width="120" height="98" alt="" />
+            <img src="alps.webp" width="120" height="98" alt="" />
+          </span>
+          <svg class="trail left" viewBox="0 0 158 105" aria-hidden="true">
+            <path d="M4 10C15 74 89 80 89 39C89 -6 12 116 148 85" />
+            <path d="M132 75 150 84 140 101" />
+          </svg>
+          <span class="prop directory"
+            ><svg aria-hidden="true" viewBox="0 0 180 152"><use href="#folder" /></svg
+          ></span>
+          <svg class="trail right" viewBox="0 0 148 94" aria-hidden="true">
+            <path d="M3 82C40 82 96 83 93 54C90 23 18 78 69 78Q116 80 142 9" />
+            <path d="M122 18 142 7 144 30" />
+          </svg>
+          <span class="window" aria-hidden="true">
+            <span class="bar"
+              ><img src="drop.png" alt="" />Drop <small>3 files</small>
+              <svg
+                viewBox="0 0 104 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              >
+                <path d="M5 12h12m-6-6v12M87 7l10 10M97 7 87 17" />
+                <path d="M45 12h.1m6 0h.1m6 0h.1" stroke-width="3.4" />
+              </svg>
+            </span>
+            <span class="files">
+              <span class="file"
+                ><img src="amalfi.webp" alt="" /><span
+                  >Amalfi.heic<small>HEIC &nbsp;·&nbsp; 2.4 MB</small></span
+                ></span
+              >
+              <span class="file"
+                ><span class="movie"
+                  ><img src="sunset.webp" alt="" /><svg><use href="#play" /></svg></span
+                ><span>Sunset.mov<small>MOV &nbsp;·&nbsp; 18.6 MB</small></span></span
+              >
+              <span class="file"
+                ><span class="pdf"></span
+                ><span>Itinerary.pdf<small>PDF &nbsp;·&nbsp; 346 KB</small></span></span
+              >
+            </span>
+            <span class="bottom"
+              ><span>Save…</span><span>Convert <i></i></span
+            ></span>
+          </span>
+          <svg class="pointer" aria-hidden="true" viewBox="0 0 60 64"><use href="#cursor" /></svg>
+        </button>
+      </section>
+      <section class="features section" id="features" aria-labelledby="tools">
+        <div class="feature-text">
+          <h2 id="tools">One shelf,<br />many little tricks.</h2>
+          <div class="options">
+            <details name="feature" open>
+              <summary>Gather files from anywhere</summary>
+              <p>
+                Shake the pointer while dragging in Finder, or press
+                <span class="keys" role="img" aria-label="Control Option D"
+                  ><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>D</kbd></span
+                >. Add files from different folders, then drag the whole batch into another app.
+              </p>
+            </details>
+            <details name="feature">
+              <summary>Convert photos and videos</summary>
+              <p>
+                Turn HEIC photos into JPEGs or a MOV into an MP4. Choose a format, then save the new copies.
+                The originals stay where they are.
+              </p>
+            </details>
+            <details name="feature">
+              <summary>Save a workflow</summary>
+              <p>
+                Convert a clip, normalize its audio, rename it and export it to your favorite folder. Save the
+                steps to use again next time.
+              </p>
+            </details>
+            <details name="feature">
+              <summary>Find something you copied</summary>
+              <p>
+                Turn on clipboard history to search copied text, links, images and files with
+                Control–Option–V. Choose how long to keep them, or clear them at any time.
+              </p>
+            </details>
+          </div>
+        </div>
+        <div class="illustrations" aria-hidden="true">
+          <div class="art gather">
+            <img class="print" src="lemons.webp" alt="" /><img class="print" src="amalfi.webp" alt="" /><img
+              class="print"
+              src="alps.webp"
+              alt=""
+            />
+            <svg viewBox="0 0 180 152"><use href="#folder" /></svg
+            ><svg class="pointer" viewBox="0 0 60 64"><use href="#cursor" /></svg>
+          </div>
+          <div class="art pair" hidden>
+            <span><img src="alps.webp" alt="" />HEIC</span>→<span><img src="alps.webp" alt="" />JPEG</span>
+          </div>
+          <div class="art flow" hidden>
+            <span>Convert to MP4</span><span>Normalize audio</span><span>Rename files</span
+            ><span>Save to Movies</span>
+          </div>
+          <div class="art clipboard" hidden>
+            <div>
+              <strong>Clipboard</strong><span><img src="lemons.webp" alt="" />Lemons.jpg</span
+              ><span>📋 &nbsp; Notes from Italy</span><span>🔗 &nbsp; github.com/edgetr/Drop</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="faq section" id="faq" aria-labelledby="questions">
+        <h2 id="questions">Good to know.</h2>
+        <div>
+          <details>
+            <summary>Is Drop free?</summary>
+            <p>
+              Yes. Drop is free and open source under the GNU GPLv3. There’s no account or subscription. You
+              can <a href="https://github.com/edgetr/Drop">view the source on GitHub</a>.
+            </p>
+          </details>
+          <details>
+            <summary>Will it run on my Mac?</summary>
+            <p>
+              Drop requires an Apple silicon Mac running macOS 26 or later. You can check your chip and macOS
+              version in the Apple menu under About This Mac.
+            </p>
+          </details>
+          <details>
+            <summary>How do I install it?</summary>
+            <p>
+              Open the downloaded DMG, drag Drop into Applications, then open Drop from there. Look for the
+              stack icon in the menu bar. Drop is Developer ID signed and notarized by Apple.
+            </p>
+          </details>
+          <details>
+            <summary>Do my files leave my Mac?</summary>
+            <p>
+              Conversions run locally. Clipboard history is off by default. QR sharing only starts when you
+              choose it. It creates a temporary, unencrypted download link on your network, so use it on a
+              trusted network. Automatic update checks contact GitHub without sending your files.
+            </p>
+          </details>
+          <details>
+            <summary>What happens to my originals?</summary>
+            <p>
+              Drop references your files in place. Actions create new copies. Save or drag out the results you
+              want to keep before clearing the shelf.
+            </p>
+          </details>
+          <details>
+            <summary>How do updates work?</summary>
+            <p>
+              Drop checks GitHub about every four hours while running and installs downloaded updates when you
+              quit. To check sooner, choose Check for Updates in the menu. You can disable automatic updates
+              in Settings.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <img src="drop.png" alt="" width="72" height="72" />
+      <h2>Make room for Drop.</h2>
+      <a class="primary" href="https://github.com/edgetr/Drop/releases/download/v1.2/Drop-1.2.dmg"
+        ><svg aria-hidden="true"><use href="#apple" /></svg>Download for Mac</a
+      >
+      <nav aria-label="More">
+        <a href="https://github.com/edgetr/Drop/releases">Release notes</a
+        ><a href="https://github.com/edgetr/Drop/issues">Report an issue</a><a href="#top">Back to top ↑</a>
+      </nav>
+    </footer>
+    <dialog aria-labelledby="demo-title">
+      <button class="close" aria-label="Close walkthrough">×</button>
+      <div class="stage" aria-hidden="true">
+        <div class="sample">
+          <img src="sunset.webp" alt="" /><span>Sunset.mov</span
+          ><svg class="pointer" viewBox="0 0 60 64"><use href="#cursor" /></svg>
+        </div>
+        <div class="mini">
+          <strong><img src="drop.png" alt="" />Drop</strong>
+          <div class="slot">
+            <span>Drop files here</span><span><img src="sunset.webp" alt="" />Sunset.mov</span
+            ><span><img src="sunset.webp" alt="" />Sunset.mp4</span>
+          </div>
+          <span class="convert">Convert to MP4</span>
+        </div>
+        <svg class="target" viewBox="0 0 180 152"><use href="#folder" /></svg>
+      </div>
+      <div class="explain" aria-live="polite">
+        <h2 id="demo-title">How Drop works</h2>
+        <p></p>
+      </div>
+      <div class="controls">
+        <button class="back">← Back</button><span></span><button class="next">Next →</button>
+      </div>
+    </dialog>
+  </body>
+</html>
