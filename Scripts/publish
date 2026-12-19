@@ -1,0 +1,28 @@
+#!/bin/bash
+# Last stage of Scripts/release. Keep the draft private until all assets are uploaded.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+commit="${1:?expected release commit}"
+[[ "$commit" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]]
+repo="${DROP_REPO:-edgetr/Drop}"
+account="${DROP_UPDATE_ACCOUNT:-edgetr.Drop}"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+tag="v$version"
+cd dist
+zip="Drop-$version.zip"
+dmg="Drop-$version.dmg"
+xcrun stapler validate "$dmg"
+xcrun stapler validate Drop.app
+codesign --verify --strict --deep Drop.app
+tool=../.build/sparkle/bin/sign_update
+"$tool" --account "$account" --verify appcast.xml
+sig=$(xmllint --xpath 'string(//enclosure/@*[local-name()="edSignature"])' appcast.xml)
+"$tool" --account "$account" --verify "$zip" "$sig"
+[[ "$(xmllint --xpath 'string(//enclosure/@url)' appcast.xml)" == "https://github.com/$repo/releases/download/$tag/$zip" ]]
+tar -tzf Media-Sources.tar.gz >/dev/null
+assets=("$dmg" "$zip" appcast.xml Media-Sources.tar.gz)
+shasum -a 256 "${assets[@]}" >SHA256SUMS
+notes=("--generate-notes")
+if [[ -f "../Releases/$tag.md" ]]; then notes=(--notes-file "../Releases/$tag.md"); fi
+gh release create "$tag" --repo "$repo" --target "$commit" --draft --title "Drop $version" "${notes[@]}" "${assets[@]}" SHA256SUMS
+gh release edit "$tag" --repo "$repo" --draft=false --latest

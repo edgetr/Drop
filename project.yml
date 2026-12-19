@@ -1,0 +1,23 @@
+name: Drop
+options:
+  deploymentTarget:
+    macOS: "26.0"
+targets:
+  Drop:
+    type: application
+    platform: macOS
+    sources: [Sources, assets/Drop.icns]
+    dependencies:
+      - framework: .build/sparkle/Sparkle.framework
+        embed: true
+        codeSign: true
+    settings:
+      LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+      PRODUCT_BUNDLE_IDENTIFIER: local.egesuren.Drop
+      SWIFT_VERSION: "5.0"
+      CODE_SIGN_IDENTITY: "-"
+      CODE_SIGN_STYLE: Manual
+      INFOPLIST_FILE: Info.plist
+      ENABLE_APP_SANDBOX: NO
+      SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+      ENABLE_HARDENED_RUNTIME: YES

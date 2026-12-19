@@ -1,0 +1,35 @@
+#!/bin/bash
+# Publish a signed stable update from a clean, pushed checkout.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${DROP_SIGN_IDENTITY:?Set your Developer ID Application identity}"
+: "${DROP_NOTARY_PROFILE:?Set your notarytool Keychain profile}"
+repo="${DROP_REPO:-edgetr/Drop}"
+account="${DROP_UPDATE_ACCOUNT:-edgetr.Drop}"
+get_info(){ /usr/libexec/PlistBuddy -c "Print :$1" Info.plist; }
+version=$(get_info CFBundleShortVersionString)
+build=$(get_info CFBundleVersion)
+tag="v$version"
+base="dist/Drop-$version"
+commit=$(git rev-parse HEAD)
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$build" =~ ^[0-9]+$ ]]
+[[ "$(get_info SUFeedURL)" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]]
+[[ -z "$(git status --porcelain)" ]] || { echo "Commit or stash changes first"; exit 1; }
+[[ "$commit" == "$(gh api "repos/$repo/commits/main" --jq .sha)" ]] || { echo "Push this commit to main first"; exit 1; }
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+  echo "Release already exists. Check any draft before retrying."; exit 1
+fi
+Scripts/sparkle
+[[ "$(get_info SUPublicEDKey)" == "$(.build/sparkle/bin/generate_keys --account "$account" -p)" ]]
+if [[ "$(gh api "repos/$repo/releases" --jq '[.[]|select(.draft==false and .prerelease==false)]|length')" != 0 ]]; then
+  curl -fsSL --retry 2 "https://github.com/$repo/releases/latest/download/appcast.xml" -o .build/current.xml
+  .build/sparkle/bin/sign_update --account "$account" --verify .build/current.xml
+  old=$(xmllint --xpath 'string(//item[1]/*[local-name()="version"])' .build/current.xml)
+  [[ "$old" =~ ^[0-9]+$ && "$build" -gt "$old" ]] || { echo "Increment CFBundleVersion"; exit 1; }
+fi
+Scripts/package
+python3 Scripts/media-sources.py
+xcrun notarytool submit "$base.zip" --keychain-profile "$DROP_NOTARY_PROFILE" --wait
+Scripts/distribute
+Scripts/check "$base.zip"
+Scripts/publish "$commit"

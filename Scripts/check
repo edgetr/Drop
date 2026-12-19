@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+root="$(mktemp -d)/Fixtures.drop-test"
+mkdir -p "$root"/{Input,Output}
+touch "$root/.fixture"
+echo "$root" > .build/latest
+echo "Isolated fixtures $root"
+app="${1:-.build/Build/Products/Debug/Drop.app}"
+if [[ "$app" == *.zip ]]; then
+  ditto -xk "$app" "$root"
+  app="$root/Drop.app"
+  codesign --verify --deep --strict "$app"
+fi
+bin="$app/Contents/MacOS"
+ff="$bin/ffmpeg"
+if [[ ! -x "$ff" ]];then ff="$(which ffmpeg)";fi
+"$ff" -v error -f lavfi -i testsrc2=size=480x270:rate=24 -f lavfi -i sine=frequency=440 -t 3 -c:v libx264 -c:a aac "$root/Input/Reel.mp4"
+"$ff" -v error -i "$root/Input/Reel.mp4" -c copy "$root/Input/Skating.MOV"
+"$ff" -v error -i "$root/Input/Reel.mp4" -vn "$root/Input/Tone.wav"
+magick -size 960x540 'gradient:#103f72-#009eaa' -font "/System/Library/Fonts/Supplemental/Arial Bold.ttf" -pointsize 78 -fill white -gravity center -annotate 0 'Summer 2026' "$root/Input/Coast.png"
+printf '  Hello   \n\n Drop  \n' > "$root/Input/Notes.txt"
+magick -size 720x720 xc:white -fill '#d8d0c9' -draw 'ellipse 348,570 181,35 0,360' -fill '#d63d26' -draw 'circle 360,365 360,556' -fill '#74461e' -draw 'roundrectangle 349,90 370,216 8,8' -fill '#4e9432' -draw 'ellipse 421,136 65,29 0,360' -fill '#ff8972' -draw 'ellipse 284,281 33,49 0,360' "$root/Input/Subject.png"
+say -v Samantha -o "$root/Input/Voice.aiff" "Good morning. The weather is sunny today."
+printf 'invalid media' > "$root/Input/Broken.mp4"
+if [[ -n "${LIVE:-}" ]];then touch "$root/live";fi
+DROP_ISOLATED_TEST="$root" "$bin/Drop" > "$root/log" 2>&1 || { tail -40 "$root/log";exit 1; }
+if [[ -n "${LIVE:-}" ]];then exit 0;fi
+cat "$root/results.txt"
+grep -q 'FINISHED' "$root/results.txt"
+! grep -q '^FAIL' "$root/results.txt"

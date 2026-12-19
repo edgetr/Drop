@@ -1,0 +1,288 @@
+import AppIntents
+import SwiftUI
+
+enum Pane: Identifiable, Equatable {
+  case editor, settings, share, preview
+  var id: String { String(describing: self) }
+}
+final class Model: ObservableObject {
+  let vault: Vault
+  @Published var state: State
+  @Published var history = false
+  @Published var query = ""
+  @Published var selection = Set<UUID>()
+  @Published var pane: Pane?
+  @Published var draft = Recipe()
+  @Published var message: String?
+  @Published var note = ""
+  @Published var busy = ""
+  @Published var undoShelf: Shelf?
+  @Published var previewIndex = 0
+  let download = Download()
+  var task: Task<Void, Never>?
+  var change = -1
+  var errorLoading = false
+  var refreshKeys: () -> Void = {}
+  var reveal: (Bool) -> Void = { _ in }
+  var keyIssue = ""
+  var toastWork: DispatchWorkItem?
+  init(_ vault: Vault) {
+    self.vault = vault
+    do {
+      state = try vault.load()
+      // Preserve the 1.0 index format, flattening saved lists in their original order.
+      var single = state.shelves.first ?? Shelf()
+      single.name = "Drop"
+      single.entries = state.shelves.flatMap(\.entries)
+      state.shelves = [single]
+    } catch {
+      state = State()
+      message =
+        "Couldn’t load the Drop library. Existing data is preserved. Changes won’t be saved. "
+        + error.localizedDescription
+      errorLoading = true
+    }
+    download.onError = { [weak self] e in self?.message = e }
+  }
+  var shelf: Shelf {
+    get { state.shelves[0] }
+    set { state.shelves[0] = newValue }
+  }
+  var visible: [Entry] {
+    if !history { return shelf.entries }
+    if query.isEmpty { return state.history }
+    return state.history.filter { entry in
+      if entry.title.localizedCaseInsensitiveContains(query) { return true }
+      guard entry.payload == .text || entry.payload == .link else { return false }
+      return
+        (try? String(contentsOf: entry.url, encoding: .utf8).localizedCaseInsensitiveContains(query))
+        ?? false
+    }
+  }
+  var picked: [Entry] { visible.filter { selection.contains($0.id) } }
+  var chosen: [Entry] { selection.isEmpty && !history ? visible : picked }
+  var inputs: [URL] { chosen.map(\.url) }
+  var actions: [Action] {
+    let files = inputs
+    return Action.allCases.filter { op in
+      !files.isEmpty && (op != .merge || files.count > 1) && files.allSatisfy(op.accepts)
+    }
+  }
+  func toast(_ text: String) {
+    note = text
+    toastWork?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.note = "" }
+    toastWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+  }
+  func save() {
+    guard !errorLoading else { return }
+    do {
+      try vault.save(state)
+      if task == nil && !download.active {
+        vault.prune(
+          keeping: state.shelves.flatMap(\.entries) + state.history + (undoShelf?.entries ?? []))
+      }
+    } catch { message = "Couldn’t save changes. " + error.localizedDescription }
+  }
+  func add(_ items: [Entry], at row: Int? = nil) {
+    guard !items.isEmpty else { return }
+    note = ""
+    undoShelf = shelf
+    history = false
+    shelf.entries.insert(
+      contentsOf: items, at: min(shelf.entries.count, max(0, row ?? shelf.entries.count)))
+    selection = Set(items.map(\.id))
+    save()
+  }
+  func addClipboard() {
+    let items = picked.map { item in
+      var e = item
+      e.id = UUID()
+      return e
+    }
+    add(items)
+    toast("Added to Drop")
+  }
+  @discardableResult func receive(_ board: NSPasteboard, at row: Int? = nil) -> Bool {
+    do {
+      let entries = try vault.ingest(board)
+      guard !entries.isEmpty else { throw Problem("Drop files, images, links or plain text here.") }
+      add(entries, at: row)
+      return true
+    } catch {
+      message = error.localizedDescription
+      return false
+    }
+  }
+  func remove(_ ids: Set<UUID>) {
+    guard !ids.isEmpty else { return }
+    note = ""
+    if history {
+      state.history.removeAll { ids.contains($0.id) }
+    } else {
+      undoShelf = shelf
+      shelf.entries.removeAll { ids.contains($0.id) }
+    }
+    selection.subtract(ids)
+    save()
+  }
+  func reorder(_ ids: Set<UUID>, to row: Int) {
+    guard !history else { return }
+    undoShelf = shelf
+    var entries = shelf.entries
+    entries.move(
+      fromOffsets: IndexSet(entries.indices.filter { ids.contains(entries[$0].id) }),
+      toOffset: min(entries.count, max(0, row)))
+    shelf.entries = entries
+    save()
+  }
+  func undo() {
+    guard let previous = undoShelf else { return }
+    note = ""
+    shelf = previous
+    history = false
+    selection = []
+    undoShelf = nil
+    save()
+  }
+  func copySelection(_ board: NSPasteboard = .general) {
+    let items = chosen
+    guard !items.isEmpty else { return }
+    do {
+      for e in items { try e.url.require() }
+      let objects: [NSPasteboardWriting] = try items.map { e in
+        if e.payload == .text || e.payload == .link {
+          return try String(contentsOf: e.url, encoding: .utf8) as NSString
+        }
+        if e.payload == .image, let image = NSImage(contentsOf: e.url) { return image }
+        return e.url as NSURL
+      }
+      board.clearContents()
+      guard board.writeObjects(objects) else {
+        throw Problem("Couldn’t copy these items together.")
+      }
+      change = board.changeCount
+      toast("Copied \(items.count) to clipboard")
+    } catch { message = error.localizedDescription }
+  }
+  func trimHistory() {
+    let before = state.history.count
+    state.history.removeAll {
+      $0.date < Date().addingTimeInterval(-86400 * Double(state.retention))
+    }
+    state.history = Array(state.history.prefix(200))
+    if state.history.count != before { save() }
+  }
+  func monitor(_ board: NSPasteboard, source: String) {
+    guard state.capture, !state.paused else { return }
+    let count = board.changeCount
+    guard change != count else { return }
+    defer { change = count }
+    let excludes = state.exclusions.split(separator: ",").map {
+      $0.trimmingCharacters(in: .whitespacesAndNewlines)
+    }.filter { !$0.isEmpty }
+    guard change >= 0, !excludes.contains(where: { source.localizedCaseInsensitiveContains($0) })
+    else { return }
+    do {
+      let items = try vault.ingest(board, automatic: true)
+      if !items.isEmpty {
+        state.history.insert(contentsOf: items, at: 0)
+        trimHistory()
+        save()
+      }
+    } catch { toast("Clipboard capture failed") }
+  }
+  func toggleHistory() {
+    history.toggle()
+    selection = []
+    query = ""
+    trimHistory()
+  }
+  func edit(_ action: Action? = nil) {
+    draft = Recipe(steps: action.map { [Step($0)] } ?? [])
+    pane = .editor
+  }
+  func saveDraft() {
+    if let i = state.recipes.firstIndex(where: { $0.id == draft.id }) {
+      state.recipes[i] = draft
+    } else {
+      state.recipes.append(draft)
+    }
+    save()
+    toast("Saved \(draft.name)")
+    pane = nil
+  }
+  func quickLook() {
+    guard !chosen.isEmpty else { return }
+    previewIndex = 0
+    pane = .preview
+  }
+  func convert(_ option: Conversion, to format: String) {
+    guard option.formats.contains(format) else { return }
+    var step = Step(option.action)
+    step.option = format
+    run(Recipe(steps: [step]), sources: option.files)
+  }
+
+  func run(_ recipe: Recipe, shareSeconds: Double? = nil, sources: [URL]? = nil) {
+    let urls = sources ?? inputs
+    guard task == nil, !urls.isEmpty else { return }
+    if shareSeconds == nil { pane = nil }
+    busy = "Preparing…"
+    let vault = vault
+    task = Task(priority: .userInitiated) { @MainActor [self] in
+      let engine = Engine(vault: vault) { progress in
+        DispatchQueue.main.async { [weak self] in if self?.task != nil { self?.busy = progress } }
+      }
+      do {
+        defer { self.finished() }
+        if let shareSeconds {
+          let result = try await engine.snapshot(urls)
+          try Task.checkCancellation()
+          if self.pane == .share {
+            try self.download.start(snapshot: result, seconds: shareSeconds)
+          }
+        } else {
+          let results = try await engine.run(recipe, urls)
+          if let dest = recipe.destination {
+            self.toast("Copied \(results.count) to \(dest.lastPathComponent)")
+          } else {
+            let format = sources == nil ? nil : recipe.steps.first?.option
+            self.add(results.map { Entry(url: $0, convertedFormat: format) })
+            let total = results.reduce(Int64(0)) { $0 + $1.bytes }
+            let compress =
+              recipe.steps.count == 1
+              && [.compress, .reduce, .shrink].contains(recipe.steps[0].action)
+            let larger = compress && total >= urls.reduce(Int64(0)) { $0 + $1.bytes }
+            self.toast(
+              larger
+                ? "No size saving" : (sources != nil ? "Converted" : "Created \(results.count)"))
+          }
+        }
+      } catch is CancellationError { self.toast("Cancelled") } catch {
+        self.message = error.localizedDescription
+      }
+    }
+  }
+  func finished() {
+    busy = ""
+    task = nil
+    save()
+  }
+  func pickFolder(_ callback: @escaping (URL) -> Void) {
+    let p = NSOpenPanel()
+    p.canChooseFiles = false
+    p.canChooseDirectories = true
+    p.canCreateDirectories = true
+    p.level = .floating
+    if p.runModal() == .OK, let url = p.url { callback(url) }
+  }
+  func browse() {
+    let p = NSOpenPanel()
+    p.canChooseDirectories = true
+    p.allowsMultipleSelection = true
+    p.level = .floating
+    if p.runModal() == .OK { add(p.urls.map { Entry(url: $0) }) }
+  }
+}

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Build a complete, self-contained Sparkle feed for this GitHub release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+plist=dist/Drop.app/Contents/Info.plist
+read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+version=$(read_key CFBundleShortVersionString)
+build=$(read_key CFBundleVersion)
+repo="${DROP_REPO:-edgetr/Drop}"
+account="${DROP_UPDATE_ACCOUNT:-edgetr.Drop}"
+tools=.build/sparkle/bin
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$build" =~ ^[0-9]+$ ]]
+[[ "$(read_key SUFeedURL)" == "https://github.com/$repo/releases/latest/download/appcast.xml" ]]
+[[ "$(read_key SUPublicEDKey)" == "$("$tools/generate_keys" --account "$account" -p)" ]] || { echo "Wrong Sparkle key" >&2; exit 1; }
+zip="Drop-$version.zip"
+signature=$("$tools/sign_update" --account "$account" -p "dist/$zip")
+"$tools/sign_update" --account "$account" --verify "dist/$zip" "$signature"
+cat >dist/appcast.xml <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Drop</title>
+    <link>https://github.com/$repo/releases</link>
+    <description>Stable releases for Apple silicon</description>
+    <sparkle:bundleIdentifier>$(read_key CFBundleIdentifier)</sparkle:bundleIdentifier>
+    <item>
+      <title>Drop $version</title>
+      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+      <sparkle:version>$build</sparkle:version>
+      <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>$(read_key LSMinimumSystemVersion)</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/$repo/releases/download/v$version/$zip" length="$(stat -f %z "dist/$zip")" type="application/octet-stream" sparkle:edSignature="$signature"/>
+    </item>
+  </channel>
+</rss>
+XML
+"$tools/sign_update" --account "$account" dist/appcast.xml
+"$tools/sign_update" --account "$account" --verify dist/appcast.xml

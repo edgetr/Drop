@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Drop</string>
+<key>CFBundleExecutable</key><string>Drop</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>SUFeedURL</key><string>https://github.com/edgetr/Drop/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>avUSIsdwH2T0P2nTbjvMZLhuqbpfLbsV0tio5YFoh38=</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SUScheduledCheckInterval</key><integer>14400</integer>
+<key>SUScheduledImpatientCheckInterval</key><integer>86400</integer>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>CFBundleIconFile</key><string>Drop</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSUIElement</key><true/>
+<key>NSSpeechRecognitionUsageDescription</key><string>Transcribe selected audio with on-device recognition only.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Serve only the files you choose while a temporary download link is active.</string>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>Drop items</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>LSItemContentTypes</key><array><string>public.item</string><string>public.folder</string></array>
+</dict></array>
+<key>NSServices</key><array><dict>
+<key>NSMenuItem</key><dict><key>default</key><string>Add to Drop</string></dict>
+<key>NSMessage</key><string>collect</string><key>NSPortName</key><string>Drop</string>
+<key>NSSendTypes</key><array><string>public.file-url</string><string>public.utf8-plain-text</string><string>public.url</string></array>
+</dict></array>
+</dict></plist>

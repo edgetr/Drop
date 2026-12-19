@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+Scripts/build Release
+app="dist/Drop.app"
+mkdir -p dist
+if [[ -d "$app" ]]; then mv "$app" ".build/previous-$(uuidgen).app"; fi
+ditto .build/Build/Products/Release/Drop.app "$app"
+python3 Scripts/embed.py "$app"
+cp .build/sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE.txt"
+cp LICENSE "$app/Contents/Resources/Drop-LICENSE.txt"
+Scripts/sign "$app"
+codesign --verify --deep --strict "$app"
+"$app/Contents/MacOS/ffmpeg" -version | head -1
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+ditto -c -k --keepParent "$app" "dist/Drop-$version.zip"

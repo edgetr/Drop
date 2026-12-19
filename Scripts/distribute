@@ -1,0 +1,19 @@
+#!/bin/bash
+# Run after notarization of the signed app has succeeded.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${DROP_SIGN_IDENTITY:?Set a Developer ID Application signing identity}"
+: "${DROP_NOTARY_PROFILE:?Set a notarytool Keychain profile}"
+app=dist/Drop.app
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+base="dist/Drop-$version"
+xcrun stapler staple "$app"
+spctl --assess --type execute --verbose "$app"
+ditto -c -k --keepParent "$app" "$base.zip"
+Scripts/feed
+Scripts/dmg
+codesign --force --timestamp --sign "$DROP_SIGN_IDENTITY" "$base.dmg"
+xcrun notarytool submit "$base.dmg" --keychain-profile "$DROP_NOTARY_PROFILE" --wait
+xcrun stapler staple "$base.dmg"
+xcrun stapler validate "$base.dmg"
+hdiutil verify "$base.dmg"

@@ -1,0 +1,434 @@
+import AVFoundation
+import AppKit
+import PDFKit
+import Translation
+import Vision
+
+extension App {
+  @MainActor func verify() async {
+    guard let root = tests else { return }
+    let m = model!
+    let input = root.appendingPathComponent("Input")
+    let output = root.appendingPathComponent("Output")
+    let vault = Vault(base: root.appendingPathComponent("Scratch"))
+    let engine = Engine(vault: vault)
+    let img = input.appendingPathComponent("Coast.png")
+    let pdf = input.appendingPathComponent("Itinerary.pdf")
+    let video = input.appendingPathComponent("Reel.mp4")
+    let audio = input.appendingPathComponent("Tone.wav")
+    let note = input.appendingPathComponent("Notes.txt")
+    var lines = [String]()
+    func record(_ text: String) {
+      lines.append(text)
+      try? (lines.joined(separator: "\n") + "\n").write(
+        to: root.appendingPathComponent("results.txt"), atomically: true, encoding: .utf8)
+    }
+    func check(_ ok: Bool, _ name: String) { record((ok ? "PASS " : "FAIL ") + name) }
+    func wait(_ seconds: Double = 0.4) async {
+      try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+    }
+    func snap(_ name: String) async throws {
+      await wait()
+      let window = panel.attachedSheet ?? panel!
+      if CGPreflightScreenCaptureAccess() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = [
+          "-x", "-o", "-l", String(window.windowNumber),
+          root.appendingPathComponent(name + ".png").path,
+        ]
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus == 0 { return }
+      }
+      guard let view = window.contentView,
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+      else { throw Problem("No view") }
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])?.write(
+        to: root.appendingPathComponent(name + ".png"))
+    }
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    do {
+      panel.appearance = NSAppearance(named: .aqua)
+      try await snap("Empty")
+      panel.appearance = NSAppearance(named: .darkAqua)
+      try await snap("EmptyDark")
+      let mov = input.appendingPathComponent("Skating.MOV")
+      let before = try Data(contentsOf: mov)
+      let old = Vault(base: root.appendingPathComponent("Upgrade"))
+      _ = try old.load()
+      var legacy = State()
+      legacy.shelves = [
+        Shelf(name: "Shelf 1", entries: [Entry(url: img)]),
+        Shelf(name: "Shelf 2", entries: [Entry(url: mov), Entry(url: img)]),
+      ]
+      legacy.recipes = [Recipe(name: "Example", steps: [Step(.resize)])]
+      try old.save(legacy)
+      let upgraded = Model(old)
+      upgraded.save()
+      let reloaded = try old.load()
+      check(
+        reloaded.shelves.count == 1 && upgraded.inputs == [img, mov, img]
+          && reloaded.recipes == legacy.recipes
+          && reloaded.shelves[0].entries == legacy.shelves.flatMap(\.entries),
+        "1.0 shelves merge once with order, duplicates and workflows intact")
+
+      func quick(_ file: URL, _ expected: String) async throws -> URL {
+        m.add([Entry(url: file)])
+        guard let option = Conversion.options(for: m.inputs).first,
+          option.formats.first == expected
+        else { throw Problem("Unexpected suggestion for " + file.lastPathComponent) }
+        if file == mov { try await snap("MOV") }
+        if file.ext == "heic" { try await snap("Photo") }
+        m.convert(option, to: expected)
+        await m.task?.value
+        guard let item = m.picked.first, item.convertedFormat == expected,
+          item.url.present, item.url != file
+        else { throw Problem("Quick conversion failed. " + (m.message ?? file.lastPathComponent)) }
+        return item.url
+      }
+      let mp4 = try await quick(mov, "MP4")
+      let asset = AVURLAsset(url: mp4)
+      let tracks = try await asset.load(.tracks)
+      check(
+        mp4.lastPathComponent == "Skating.mp4" && tracks.contains { $0.mediaType == .video }
+          && tracks.contains { $0.mediaType == .audio },
+        "Quick MOV to MP4 with video and audio tracks")
+      check(try Data(contentsOf: mov) == before, "MOV unchanged")
+      try await snap("Converted")
+      let copies = try directory(output.appendingPathComponent("Conversions"))
+      m.run(Recipe(destination: copies))
+      await m.task?.value
+      check(
+        try Data(contentsOf: copies.appendingPathComponent("Skating.mp4")) == Data(contentsOf: mp4),
+        "Save selected result")
+      m.remove(Set(m.shelf.entries.map(\.id)))
+      panel.appearance = NSAppearance(named: .aqua)
+      var photo = Step(.image)
+      photo.option = "HEIC"
+      let heic = try await engine.run(Recipe(steps: [photo]), [img])[0]
+      let jpg = try await quick(heic, "JPEG")
+      check(try sourceImage(jpg).width == 960 && jpg.ext == "jpg", "Quick HEIC to JPEG")
+      let png = try await quick(jpg, "PNG")
+      check(try sourceImage(png).height == 540 && png.ext == "png", "Quick JPEG to PNG")
+      let mixed = Conversion.options(for: [mov, img, note, heic])
+      check(
+        mixed.count == 2 && mixed[0].files == [mov] && mixed[1].files == [img, heic],
+        "Mixed list groups compatible inputs")
+      m.convert(mixed[1], to: "JPEG")
+      await m.task?.value
+      check(
+        m.picked.count == 2
+          && m.inputs.allSatisfy { $0.ext == "jpg" && (try? sourceImage($0).width) == 960 },
+        "Batch photo conversion")
+      m.remove(Set(m.shelf.entries.map(\.id)))
+      m.undoShelf = nil
+      m.note = ""
+      for format in ["TIFF", "AVIF"] {
+        photo.option = format
+        let result = try await engine.run(Recipe(steps: [photo]), [img])[0]
+        check(try sourceImage(result).width == 960, "Read exported " + format)
+      }
+      for format in ["WebM", "MKV"] {
+        var videoStep = Step(.video)
+        videoStep.option = format
+        let result = try await engine.run(Recipe(steps: [videoStep]), [mov])[0]
+        let roundTrip = try await engine.run(Recipe(steps: [Step(.video)]), [result])[0]
+        let duration = try await AVURLAsset(url: roundTrip).load(.duration).seconds
+        check(duration > 2.9, "MOV to " + format + " to MP4")
+      }
+      let doc = PDFDocument()
+      for i in 0...2 { doc.insert(PDFPage(image: NSImage(contentsOf: img)!)!, at: i) }
+      check(doc.write(to: pdf), "Generated PDF")
+      let inputs = [img, pdf, video, note]
+      board.writeObjects(inputs.map { $0 as NSURL })
+      check(m.receive(board) && m.inputs == inputs, "Multi-file pasteboard intake")
+      m.selection = []
+      try await snap("Shelf")
+      panel.appearance = NSAppearance(named: .darkAqua)
+      try await snap("Dark")
+      panel.appearance = NSAppearance(named: .aqua)
+      m.selection = [m.shelf.entries.first!.id]
+      m.edit(.redact)
+      try await snap("Redaction")
+      m.pane = nil
+      await wait()
+      m.quickLook()
+      try await snap("QuickLook")
+      m.pane = nil
+      await wait()
+      m.selection = [m.shelf.entries[2].id]
+      m.edit(.trim)
+      await wait(1.1)
+      try await snap("Trim")
+      m.pane = nil
+      await wait()
+      m.selection = [m.shelf.entries.first!.id]
+      m.draft = Recipe(
+        name: "Deliver clip", steps: [Step(.video), Step(.normalize), Step(.rename)],
+        destination: output)
+      m.pane = .editor
+      try await snap("Chain")
+      m.pane = nil
+      await wait()
+      let original = m.shelf
+      m.reorder(m.selection, to: 4)
+      check(m.shelf.entries.last?.url == img, "Reorder")
+      m.undo()
+      check(m.shelf == original, "Undo reorder")
+      m.remove(Set(m.shelf.entries.map(\.id)))
+      m.state.capture = true
+      m.monitor(board, source: "Test")
+      check(m.state.history.isEmpty, "No retrospective capture")
+      board.clearContents()
+      board.setString("test", forType: .string)
+      board.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+      m.monitor(board, source: "Test")
+      check(m.state.history.isEmpty, "Skip concealed")
+      for value in ["password: sample", "123456", "https://example.invalid", "Shopping list"] {
+        board.clearContents()
+        board.setString(value, forType: .string)
+        m.monitor(board, source: "Test")
+      }
+      board.clearContents()
+      board.setData(try Data(contentsOf: img), forType: .png)
+      m.monitor(board, source: "Test")
+      board.clearContents()
+      board.writeObjects([note as NSURL])
+      m.monitor(board, source: "Test")
+      check(
+        m.state.history.map(\.payload) == [.file, .image, .text, .link],
+        "History types and sensitive exclusions")
+      m.toggleHistory()
+      m.query = "Shopping"
+      check(m.visible.count == 1, "Search")
+      m.selection = Set(m.visible.map(\.id))
+      m.addClipboard()
+      m.copySelection(board)
+      check(board.string(forType: .string) == "Shopping list", "Restore text")
+      m.toggleHistory()
+      try await snap("History")
+      m.toggleHistory()
+      m.state.paused = true
+      let n = m.state.history.count
+      board.clearContents()
+      board.setString("Paused item", forType: .string)
+      m.monitor(board, source: "Test")
+      check(m.state.history.count == n, "Pause history")
+      m.state.paused = false
+      m.monitor(board, source: "com.example.1Password")
+      check(m.state.history.count == n, "App exclusion")
+      m.state.history[0].date = Date.distantPast
+      m.trimHistory()
+      check(m.state.history.count == n - 1, "Retention")
+      m.state.history = []
+      m.save()
+      check(m.shelf.entries.first?.url.present == true, "Clearing history keeps shelf copy")
+      m.state.capture = false
+
+      m.save()
+      let restored = Model(m.vault)
+      check(restored.state.shelves == m.state.shelves, "Relaunch state")
+      let originalData = try Data(contentsOf: img)
+      var unavailable = Step(.translate)
+      unavailable.target = "zxx"
+      do {
+        _ = try await engine.run(Recipe(steps: [unavailable]), [note])
+        check(false, "Unavailable translation pair")
+      } catch {
+        check(error.localizedDescription.contains("unavailable"), "Unavailable translation pair")
+      }
+      let invalidDestination = try vault.newFolder()
+      do {
+        _ = try await engine.run(Recipe(destination: invalidDestination), [note])
+        check(false, "Prevent export to temporary directory")
+      } catch { check(true, "Prevent export to temporary directory") }
+      if await LanguageAvailability().status(
+        from: .init(identifier: "en"), to: .init(identifier: "tr")) == .installed
+      {
+        let result = try await engine.run(Recipe(steps: [Step(.translate)]), [note])
+        check(
+          try Data(contentsOf: result[0]) != Data(contentsOf: note),
+          "Installed English to Turkish translation")
+      } else {
+        do {
+          _ = try await engine.run(Recipe(steps: [Step(.translate)]), [note])
+          check(false, "Missing language")
+        } catch {
+          check(
+            error.localizedDescription.contains("unavailable"),
+            "Translation requires installed language pair")
+        }
+      }
+      let blocked = try directory(root.appendingPathComponent("Denied"))
+      try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: blocked.path)
+      do {
+        _ = try Export.copy(img, to: blocked)
+        check(false, "Denied export")
+      } catch { check(!blocked.appendingPathComponent("Coast.png").present, "Denied export") }
+      try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blocked.path)
+      let stale = try m.vault.newFolder()
+      try Data([1, 2]).write(to: stale.appendingPathComponent("unfinished.mov"))
+      m.save()
+      check(!stale.present, "Clean abandoned conversion")
+      board.clearContents()
+      board.writeObjects([video as NSURL])
+      var err: NSString?
+      self.collect(board, userData: nil, error: &err)
+      check(m.picked.first?.url == video, "Finder service handler")
+      m.undo()
+      let shareCopy = try await engine.snapshot([img, note])
+      let archive = try Data(contentsOf: shareCopy)
+      check(archive.prefix(2) == Data([80, 75]), "Multi-file sharing archive")
+      let alias = root.appendingPathComponent("Alias")
+      try fm.createSymbolicLink(at: alias, withDestinationURL: img)
+      do {
+        _ = try await engine.snapshot([alias])
+        check(false, "Reject share symlinks")
+      } catch { check(true, "Reject share symlinks") }
+      let pending = Task {
+        try await engine.run(Recipe(steps: [Step(.video)]), Array(repeating: video, count: 20))
+      }
+      await wait(0.15)
+      pending.cancel()
+      do {
+        _ = try await pending.value
+        check(false, "Cancel running media batch")
+      } catch { check(error is CancellationError, "Cancel running media batch") }
+      for a in Action.allCases where a != .translate {
+        let files: [URL]
+        switch a.group {
+        case "Images": files = [a == .cutout ? input.appendingPathComponent("Subject.png") : img]
+        case "Media":
+          files = [
+            a == .speech
+              ? input.appendingPathComponent("Voice.aiff")
+              : a == .audio || a == .normalize ? audio : video
+          ]
+        case "PDF": files = a == .merge ? [pdf, pdf] : [pdf]
+        case "Text": files = [note]
+        default: files = [img, note]
+        }
+        do {
+          var s = Step(a)
+          s.duration = 1.2
+          if a == .speech { s.value = "en_US" }
+          if a == .pages { s.value = "3,1" }
+          let urls = try await engine.run(Recipe(steps: [s]), files)
+          var ok = !urls.isEmpty
+          for url in urls {
+            if url.folder {
+              ok = ok && ((try? fm.contentsOfDirectory(atPath: url.path).count) == 2)
+            } else if url.ext == "pdf" {
+              let file = PDFDocument(url: url)
+              let expected = a == .merge ? 6 : (a == .pages ? 2 : (a == .split ? 1 : 3))
+              ok = ok && file?.pageCount == expected && file?.page(at: 0) != nil
+              if a == .rotate { ok = ok && file?.page(at: 0)?.rotation == 90 }
+            } else if url.ext == "txt" {
+              let value = try String(contentsOf: url, encoding: .utf8)
+              ok = ok && !value.isEmpty
+              if a == .speech { ok = ok && value.localizedCaseInsensitiveContains("morning") }
+              if a == .ocr { ok = ok && value.contains("2026") }
+              if a == .clean { ok = ok && value == "Hello\nDrop" }
+            } else if url.ext == "zip" {
+              try await execute(URL(fileURLWithPath: "/usr/bin/unzip"), ["-tq", url.path])
+            } else if url.kind.conforms(to: .image) {
+              let image = try sourceImage(url)
+              if a == .resize { ok = ok && image.width == 1280 }
+              if a == .redact {
+                let sample = try canvas(1, 1)
+                sample.draw(
+                  image.cropping(to: CGRect(x: 480, y: 270, width: 1, height: 1))!,
+                  in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                let p = sample.data!.assumingMemoryBound(to: UInt8.self)
+                ok = ok && p[0] == 0 && p[1] == 0 && p[2] == 0 && p[3] == 255
+              }
+              if a == .qr {
+                let request = VNDetectBarcodesRequest()
+                try VNImageRequestHandler(cgImage: image).perform([request])
+                ok = ok && request.results?.first?.payloadStringValue?.contains("Hello") == true
+              }
+            } else {
+              let seconds = try await AVURLAsset(url: url).load(.duration).seconds
+              ok = ok && seconds > 0 && (a != .trim || abs(seconds - 1.2) < 0.2)
+            }
+          }
+          check(ok && (a != .split || urls.count == 3), a.rawValue)
+        } catch {
+          record(
+            (a == .cutout ? "LIMIT " : "FAIL ") + a.rawValue + " " + error.localizedDescription)
+        }
+      }
+      var conversion = Step(.video)
+      conversion.option = "MOV"
+      let workflow = Recipe(
+        name: "Publish", steps: [conversion, Step(.normalize), Step(.rename)], destination: output)
+      m.draft = workflow
+      m.saveDraft()
+      let recipe = try m.vault.load().recipes.last!
+      let first = try await engine.run(recipe, [video])
+      let second = try await engine.run(recipe, [video])
+      let duration = try await AVURLAsset(url: first[0]).load(.duration).seconds
+      check(
+        first[0].lastPathComponent == "Batch 001.mp4" && first != second && duration > 2.9,
+        "Saved video → normalize → rename → export twice")
+      check(try Data(contentsOf: img) == originalData, "Original unchanged")
+      for (url, recipe, name) in [
+        (input.appendingPathComponent("Gone.txt"), Recipe(steps: [Step(.rename)]), "Missing input"),
+        (
+          input.appendingPathComponent("Broken.mp4"), Recipe(steps: [Step(.video)]), "Invalid video"
+        ), (input, Recipe(destination: input), "Recursive copy"),
+        (img, Recipe(destination: note), "Invalid destination"),
+      ] {
+        do {
+          _ = try await engine.run(recipe, [url])
+          check(false, name)
+        } catch { check(true, name) }
+      }
+      let work = Task { try await engine.run(workflow, [video]) }
+      work.cancel()
+      do {
+        _ = try await work.value
+        check(false, "Cancellation")
+      } catch { check(error is CancellationError, "Cancellation") }
+      var gesture = Shake()
+      var fired = false
+      for (i, x) in [10, 100, 30, 120, 10, 100].enumerated() {
+        if gesture.sample(CGPoint(x: x, y: 20), time: 10 + Double(i) / 10) { fired = true }
+      }
+      check(fired, "Shake detection")
+      let d = m.download
+      d.onError = { record("FAIL listener " + $0) }
+      try d.start(snapshot: Export.copy(img, to: output), seconds: 3, loopback: true)
+      for _ in 0..<30 where d.link == nil { await wait(0.1) }
+      if let link = d.link, let url = URL(string: link) {
+        let (wrong, response) = try await URLSession.shared.data(
+          from: url.appendingPathComponent("extra"))
+        check(
+          wrong.isEmpty && (response as? HTTPURLResponse)?.statusCode == 404,
+          "Reject invalid share link")
+        let (data, _) = try await URLSession.shared.data(from: url)
+        check(data == originalData, "Loopback download matches")
+        await wait(3.2)
+        check(!d.active, "Expiry")
+        try d.start(snapshot: Export.copy(img, to: output), seconds: 60, loopback: true)
+        await wait()
+        let previousLink = d.link
+        d.stop()
+        check(d.link == nil && !d.active, "Stop listener")
+        if let previousLink, let stopped = URL(string: previousLink) {
+          do {
+            _ = try await URLSession.shared.data(from: stopped)
+            check(false, "Stopped port refuses connections")
+          } catch { check(true, "Stopped port refuses connections") }
+        }
+      } else {
+        record("FAIL no loopback link")
+      }
+      record("FINISHED")
+    } catch { record("FAIL " + String(describing: error)) }
+    NSApp.terminate(nil)
+  }
+}

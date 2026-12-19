@@ -1,0 +1,22 @@
+#!/bin/bash
+# Sign from the innermost binaries out. Never rely on recursive signing.
+set -euo pipefail
+app="${1:?app bundle}"
+identity="${DROP_SIGN_IDENTITY:--}"
+sign() {
+  if [[ "$identity" = "-" ]]; then
+    codesign --force --sign - --options runtime "$1"
+  else
+    codesign --force --sign "$identity" --timestamp --options runtime "$1"
+  fi
+}
+libs="$app/Contents/Frameworks"
+sparkle="$libs/Sparkle.framework/Versions/B"
+sign "$sparkle/Autoupdate"
+sign "$sparkle/Updater.app"
+for service in "$sparkle"/XPCServices/*.xpc; do sign "$service"; done
+sign "$libs/Sparkle.framework"
+for lib in "$libs"/*.dylib; do sign "$lib"; done
+sign "$app/Contents/MacOS/ffmpeg"
+sign "$app"
+codesign --verify --deep --strict "$app"

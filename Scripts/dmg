@@ -1,0 +1,32 @@
+#!/bin/bash
+# Package the existing signed build without changing its contents.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=dist/Drop.app
+codesign --verify --strict --deep "$app"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+art=.build/installer
+mkdir -p "$art/Volume.iconset"
+if [[ ! -x .build/dmg-env/bin/dmgbuild ]]; then
+    python3 -m venv .build/dmg-env
+    .build/dmg-env/bin/python -m pip install --disable-pip-version-check dmgbuild==2.0.0
+fi
+swift Scripts/Installer/Artwork.swift "$art"
+iconutil -c icns "$art/Volume.iconset" -o "$art/Volume.icns"
+image="Drop-$version.dmg"
+temp="$art/$(uuidgen).dmg"
+.build/dmg-env/bin/dmgbuild -s Scripts/Installer/layout.py "Drop" "$temp"
+hdiutil verify "$temp"
+# Verify the mounted copy, including extended attributes added by packaging.
+mountpoint=$(mktemp -d "$PWD/$art/check.XXXXXXXX")
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mountpoint" "$temp"
+trap 'hdiutil detach "$mountpoint"' EXIT
+codesign --verify --strict --deep "$mountpoint/Drop.app"
+diff -qr "$app" "$mountpoint/Drop.app"
+[[ "$(readlink "$mountpoint/Applications")" == /Applications ]]
+[[ -s "$mountpoint/.DS_Store" && -s "$mountpoint/.background.tiff" ]]
+hdiutil detach "$mountpoint"
+trap - EXIT
+if [[ -d "$mountpoint" ]]; then rmdir "$mountpoint"; fi
+mv "$temp" "dist/$image"
+shasum -a 256 "dist/$image"

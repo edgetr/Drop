@@ -1,0 +1,218 @@
+import AVFoundation
+import SwiftUI
+
+final class ShelfTable: NSTableView {
+  weak var model: Model?
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    if numberOfRows == 0 && model?.history == false { return true }
+    return super.acceptsFirstMouse(for: event)
+  }
+  override func mouseDown(with event: NSEvent) {
+    if numberOfRows == 0 && model?.history == false {
+      model?.browse()
+      return
+    }
+    super.mouseDown(with: event)
+  }
+  override func keyDown(with event: NSEvent) {
+    guard let model else { return }
+    switch event.keyCode {
+    case 49, 36: model.quickLook()
+    case 51, 117: model.remove(model.selection)
+    case 125 where event.modifierFlags.contains(.option),
+      126 where event.modifierFlags.contains(.option):
+      if let first = selectedRowIndexes.first, let last = selectedRowIndexes.last {
+        model.reorder(model.selection, to: event.keyCode == 126 ? first - 1 : last + 2)
+      }
+    default: super.keyDown(with: event)
+    }
+  }
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    if numberOfRows == 0 && model?.history == false { return .copy }
+    return super.draggingEntered(sender)
+  }
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    if numberOfRows == 0 && model?.history == false { return .copy }
+    return super.draggingUpdated(sender)
+  }
+  override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    if numberOfRows == 0 && model?.history == false { return true }
+    return super.prepareForDragOperation(sender)
+  }
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    if numberOfRows == 0 && model?.history == false {
+      return model?.receive(sender.draggingPasteboard) ?? false
+    }
+    return super.performDragOperation(sender)
+  }
+}
+struct CollectionList: NSViewRepresentable {
+  @ObservedObject var model: Model
+  func makeCoordinator() -> Delegate { Delegate(model) }
+  func makeNSView(context: Context) -> NSScrollView {
+    let scroll = NSScrollView()
+    let table = ShelfTable()
+    table.model = model
+    table.headerView = nil
+    table.backgroundColor = .clear
+    table.rowHeight = 52
+    table.intercellSpacing = NSSize(width: 0, height: 3)
+    table.style = .inset
+    table.allowsMultipleSelection = true
+    table.verticalMotionCanBeginDrag = true
+    let col = NSTableColumn(identifier: .init("Entries"))
+    col.resizingMask = .autoresizingMask
+    table.addTableColumn(col)
+    table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    table.delegate = context.coordinator
+    table.dataSource = context.coordinator
+    table.doubleAction = #selector(Delegate.preview)
+    table.target = context.coordinator
+    table.registerForDraggedTypes(Vault.types)
+    table.setDraggingSourceOperationMask(.copy, forLocal: false)
+    table.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
+    table.setAccessibilityLabel("Drop items")
+    scroll.drawsBackground = false
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    scroll.documentView = table
+    table.autoresizingMask = [.width, .height]
+    return scroll
+  }
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    guard let table = scroll.documentView as? ShelfTable else { return }
+    let d = context.coordinator
+    let entries = model.visible
+    d.syncing = true
+    defer { d.syncing = false }
+    let prompt = entries.isEmpty && !model.history
+    table.toolTip = prompt ? "Click to choose files or paste with ⌘V" : nil
+    table.setAccessibilityLabel(
+      prompt ? "Drop files here. Press Command O to choose files." : "Drop items")
+    let updated = d.entries != entries
+    if updated {
+      d.entries = entries
+      table.reloadData()
+    }
+    let index = IndexSet(entries.indices.filter { model.selection.contains(entries[$0].id) })
+    if index != table.selectedRowIndexes {
+      table.selectRowIndexes(index, byExtendingSelection: false)
+    }
+    if updated, let row = index.first { table.scrollRowToVisible(row) }
+  }
+  final class Delegate: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    var entries = [Entry](), syncing = false
+    let model: Model
+    init(_ model: Model) { self.model = model }
+    @objc func preview() { model.quickLook() }
+    func numberOfRows(in tableView: NSTableView) -> Int { entries.count }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+      guard !syncing, let t = notification.object as? NSTableView else { return }
+      model.selection = Set(
+        t.selectedRowIndexes.compactMap { $0 < entries.count ? entries[$0].id : nil })
+    }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int)
+      -> NSView?
+    {
+      let e = entries[row]
+      let cell = NSTableCellView()
+      let image = NSImageView()
+      let title = NSTextField(labelWithString: e.title)
+      let detail = NSTextField(labelWithString: e.detail)
+      let remove = NSButton(
+        image: NSImage(
+          systemSymbolName: "xmark.circle", accessibilityDescription: "Remove \(e.title)")!,
+        target: self, action: #selector(deleteRow(_:)))
+      remove.setAccessibilityLabel("Remove \(e.title)")
+      remove.isBordered = false
+      remove.tag = row
+      remove.contentTintColor = .secondaryLabelColor
+      remove.toolTip = "Remove from list"
+      image.image = NSWorkspace.shared.icon(forFile: e.url.path)
+      image.imageScaling = .scaleProportionallyUpOrDown
+      if e.payload == .link {
+        image.image = NSImage(
+          systemSymbolName: "link.circle.fill", accessibilityDescription: "Link")
+        image.contentTintColor = .systemBlue
+      } else if e.url.kind.conforms(to: .image) {
+        DispatchQueue.global(qos: .userInitiated).async {
+          if let thumb = try? sourceImage(e.url, maxEdge: 88) {
+            DispatchQueue.main.async { image.image = NSImage(cgImage: thumb, size: .zero) }
+          }
+        }
+      } else if Action.video.accepts(e.url) && e.url.present {
+        Task { @MainActor [weak image] in
+          let generator = AVAssetImageGenerator(asset: AVURLAsset(url: e.url))
+          generator.appliesPreferredTrackTransform = true
+          generator.maximumSize = CGSize(width: 88, height: 88)
+          if let frame = try? await generator.image(at: .zero) {
+            image?.image = NSImage(cgImage: frame.image, size: .zero)
+          }
+        }
+      }
+      title.font = .systemFont(ofSize: 13, weight: .medium)
+      title.lineBreakMode = .byTruncatingMiddle
+      detail.font = .systemFont(ofSize: 11)
+      detail.textColor = e.url.present ? .secondaryLabelColor : .systemRed
+      for v in [image, title, detail, remove] as [NSView] {
+        cell.addSubview(v)
+        v.translatesAutoresizingMaskIntoConstraints = false
+      }
+      cell.textField = title
+      cell.imageView = image
+      cell.toolTip = e.url.path
+      NSLayoutConstraint.activate([
+        image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 7),
+        image.widthAnchor.constraint(equalToConstant: 36),
+        image.heightAnchor.constraint(equalToConstant: 36),
+        image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        title.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 11),
+        title.topAnchor.constraint(equalTo: cell.topAnchor, constant: 8),
+        title.trailingAnchor.constraint(equalTo: remove.leadingAnchor, constant: -6),
+        detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+        detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
+        detail.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+        remove.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -7),
+        remove.widthAnchor.constraint(equalToConstant: 22),
+        remove.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+      ])
+      return cell
+    }
+    @objc func deleteRow(_ button: NSButton) {
+      if button.tag < entries.count { model.remove([entries[button.tag].id]) }
+    }
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int)
+      -> NSPasteboardWriting?
+    {
+      let e = entries[row]
+      guard e.url.present else { return nil }
+      let item = NSPasteboardItem()
+      item.setString(e.url.absoluteString, forType: .fileURL)
+      if e.payload == .link || e.payload == .text,
+        let text = try? String(contentsOf: e.url, encoding: .utf8)
+      {
+        item.setString(text, forType: .string)
+        if e.payload == .link { item.setString(text, forType: .URL) }
+      }
+      return item
+    }
+    func tableView(
+      _ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+      proposedDropOperation op: NSTableView.DropOperation
+    ) -> NSDragOperation {
+      guard !model.history else { return [] }
+      tableView.setDropRow(max(0, row), dropOperation: .above)
+      return (info.draggingSource as? NSTableView) === tableView ? .move : .copy
+    }
+    func tableView(
+      _ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+      dropOperation: NSTableView.DropOperation
+    ) -> Bool {
+      if (info.draggingSource as? NSTableView) === tableView {
+        model.reorder(model.selection, to: row)
+        return true
+      }
+      return model.receive(info.draggingPasteboard, at: row)
+    }
+  }
+}

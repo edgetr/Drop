@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+Scripts/sparkle
+xcodegen generate
+xcodebuild -project Drop.xcodeproj -scheme Drop -derivedDataPath .build -configuration "${1:-Debug}" -destination 'platform=macOS,arch=arm64' ONLY_ACTIVE_ARCH=YES build > .build/build.log 2>&1 || { grep -E 'error:|warning:|failed' .build/build.log | head -70; exit 1; }
+grep 'warning:' .build/build.log | sort -u | head -20 || true

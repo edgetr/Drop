@@ -1,0 +1,63 @@
+PASS Generated PDF
+PASS Multi-file pasteboard intake
+PASS Reorder
+PASS Undo reorder
+PASS No retrospective capture
+PASS Skip concealed
+PASS History types and sensitive exclusions
+PASS Search
+PASS Restore text
+PASS Pause history
+PASS App exclusion
+PASS Retention
+PASS Clearing history keeps shelf copy
+PASS Relaunch state
+PASS Installed English to Turkish translation
+PASS Denied export
+PASS Clean abandoned conversion
+PASS Finder service handler
+PASS Multi-file sharing archive
+PASS Reject share symlinks
+PASS Cancel running media batch
+PASS Resize
+PASS Compress image
+PASS Convert image
+PASS Remove background
+PASS Read text
+PASS Redact
+PASS Add background
+PASS Device frame
+PASS Trim
+PASS Convert video
+PASS Compress video
+PASS Extract audio
+PASS Make GIF
+PASS Convert audio
+PASS Normalize audio
+PASS Transcribe
+PASS Merge PDFs
+PASS Split PDF
+PASS Compress PDF
+PASS Rotate PDF
+PASS Extract pages
+PASS Create ZIP
+PASS Organize by type
+PASS Batch rename
+PASS Inspect storage
+PASS Format text
+PASS Clean text
+PASS Make QR code
+PASS Saved video → normalize → rename → export twice
+PASS Original unchanged
+PASS Missing input
+PASS Invalid video
+PASS Recursive copy
+PASS Invalid destination
+PASS Cancellation
+PASS Shake detection
+PASS Reject invalid share link
+PASS Loopback download matches
+PASS Expiry
+PASS Stop listener
+PASS Stopped port refuses connections
+FINISHED
