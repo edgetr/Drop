@@ -17,12 +17,27 @@ const steps = [
     "Pull the finished video straight into a folder, an email, or a chat—or click Save to keep a copy.",
   ],
 ];
+// Let the longest step size the walkthrough, even after text reflows.
+const explanation = dialog.querySelector(".explain");
+const panels = steps.map(([title, description], index) => {
+  const panel = document.createElement("div");
+  const heading = document.createElement("h2");
+  const body = document.createElement("p");
+  heading.id = "demo-title-" + index;
+  heading.textContent = title;
+  body.textContent = description;
+  panel.append(heading, body);
+  return panel;
+});
+explanation.replaceChildren(...panels);
 let step = 0;
 function display(index) {
   step = index;
   dialog.dataset.step = index;
-  dialog.querySelector("h2").textContent = steps[index][0];
-  dialog.querySelector("p").textContent = steps[index][1];
+  panels.forEach((panel, i) => {
+    panel.inert = i !== index;
+  });
+  dialog.setAttribute("aria-labelledby", "demo-title-" + index);
   dialog.querySelector(".sample span").textContent = index === 3 ? "Sunset.mp4" : "Sunset.mov";
   dialog.querySelector(".convert").textContent = index === 2 ? "Save MP4…" : "Convert to MP4";
   dialog.querySelector(".controls span").textContent = index + 1 + " / " + steps.length;

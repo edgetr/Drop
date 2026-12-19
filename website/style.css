@@ -872,7 +872,14 @@ body:has(dialog[open]) {
   }
 }
 .explain {
+  display: grid;
   padding: 27px 30px 0;
+}
+.explain > div {
+  grid-area: 1 / 1;
+}
+.explain > [inert] {
+  visibility: hidden;
 }
 .explain h2 {
   font-size: 30px;
@@ -881,7 +888,6 @@ body:has(dialog[open]) {
 .explain p {
   margin-top: 12px;
   color: var(--quiet);
-  min-height: 72px;
 }
 .controls {
   justify-content: space-between;
@@ -1172,8 +1178,8 @@ body:has(dialog[open]) {
   .explain {
     padding: 22px 21px 0;
   }
-  .explain p {
-    min-height: 100px;
+  .explain h2 {
+    font-size: clamp(24px, 7vw, 30px);
   }
 }
 @media (max-width: 370px) {
@@ -1230,5 +1236,32 @@ body:has(dialog[open]) {
   }
   [data-step="0"] .sample {
     display: flex;
+  }
+}
+
+@media (max-height: 610px) {
+  .stage {
+    height: clamp(196px, 40svh, 240px);
+  }
+  .explain {
+    padding-top: 15px;
+  }
+  .explain p {
+    margin-top: 8px;
+  }
+  .controls {
+    padding-block: 10px 16px;
+  }
+}
+@media (min-width: 600px) and (max-height: 420px) {
+  .explain h2 {
+    font-size: 24px;
+  }
+  .explain p {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .controls {
+    padding-block: 4px 8px;
   }
 }
