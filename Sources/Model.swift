@@ -11,7 +11,10 @@ final class Model: ObservableObject {
   @Published var history = false
   @Published var query = ""
   @Published var selection = Set<UUID>()
-  @Published var pane: Pane?
+  @Published var pane: Pane? {
+    // An open sheet shows its own error, so closing it also dismisses that error.
+    didSet { if oldValue != nil && pane == nil { message = nil } }
+  }
   @Published var draft = Recipe()
   @Published var message: String?
   @Published var note = ""
@@ -163,7 +166,7 @@ final class Model: ObservableObject {
         throw Problem("Couldn’t copy these items together.")
       }
       change = board.changeCount
-      toast("Copied \(items.count) to clipboard")
+      toast("Copied")
     } catch { message = error.localizedDescription }
   }
   func trimHistory() {
@@ -204,14 +207,14 @@ final class Model: ObservableObject {
     pane = .editor
   }
   func saveDraft() {
+    pane = nil
     if let i = state.recipes.firstIndex(where: { $0.id == draft.id }) {
       state.recipes[i] = draft
     } else {
       state.recipes.append(draft)
     }
     save()
-    toast("Saved \(draft.name)")
-    pane = nil
+    toast("Workflow saved")
   }
   func quickLook() {
     guard !chosen.isEmpty else { return }
@@ -229,6 +232,7 @@ final class Model: ObservableObject {
     let urls = sources ?? inputs
     guard task == nil, !urls.isEmpty else { return }
     if shareSeconds == nil { pane = nil }
+    message = nil
     busy = "Preparing…"
     let vault = vault
     task = Task(priority: .userInitiated) { @MainActor [self] in
@@ -246,7 +250,7 @@ final class Model: ObservableObject {
         } else {
           let results = try await engine.run(recipe, urls)
           if let dest = recipe.destination {
-            self.toast("Copied \(results.count) to \(dest.lastPathComponent)")
+            self.toast("Saved to \(dest.lastPathComponent)")
           } else {
             let format = sources == nil ? nil : recipe.steps.first?.option
             self.add(results.map { Entry(url: $0, convertedFormat: format) })
@@ -257,7 +261,7 @@ final class Model: ObservableObject {
             let larger = compress && total >= urls.reduce(Int64(0)) { $0 + $1.bytes }
             self.toast(
               larger
-                ? "No size saving" : (sources != nil ? "Converted" : "Created \(results.count)"))
+                ? "Not smaller" : (sources != nil ? "Converted" : "Done"))
           }
         }
       } catch is CancellationError { self.toast("Cancelled") } catch {

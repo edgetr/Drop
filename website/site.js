@@ -1,21 +1,9 @@
 const dialog = document.querySelector("dialog");
 const steps = [
-  [
-    "Shake to summon",
-    "Start dragging a photo or video from any folder. Give the cursor a quick wiggle, and Drop glides right up beside it.",
-  ],
-  [
-    "Set it on the shelf",
-    "Let go to park it there while you keep looking. Add a few more files from other folders whenever you find them.",
-  ],
-  [
-    "Make a copy to share",
-    "Click Convert to MP4. Drop places a fresh, shareable copy right beside your original clip.",
-  ],
-  [
-    "Drag it where it belongs",
-    "Pull the finished video straight into a folder, an email, or a chat—or click Save to keep a copy.",
-  ],
+  ["Shake while dragging", "Start dragging a photo or video, then shake the pointer. Drop appears beside it."],
+  ["Drop the file", "Let go over the Drop window. You can add more files from other folders."],
+  ["Convert it", "Click Convert to MP4. The copy appears below your original."],
+  ["Drag the copy out", "Drag it into a folder, an email or a chat, or click Save MP4."],
 ];
 // Let the longest step size the walkthrough, even after text reflows.
 const explanation = dialog.querySelector(".explain");
@@ -40,9 +28,9 @@ function display(index) {
   dialog.setAttribute("aria-labelledby", "demo-title-" + index);
   dialog.querySelector(".sample span").textContent = index === 3 ? "Sunset.mp4" : "Sunset.mov";
   dialog.querySelector(".convert").textContent = index === 2 ? "Save MP4…" : "Convert to MP4";
-  dialog.querySelector(".controls span").textContent = index + 1 + " / " + steps.length;
+  dialog.querySelector(".controls span").textContent = index + 1 + " of " + steps.length;
   dialog.querySelector(".back").disabled = index === 0;
-  dialog.querySelector(".next").textContent = index === steps.length - 1 ? "Done" : "Next →";
+  dialog.querySelector(".next").textContent = index === steps.length - 1 ? "Done" : "Next";
 }
 function next() {
   if (step < steps.length - 1) display(step + 1);
@@ -74,8 +62,17 @@ features.forEach((item, index) => {
   item.addEventListener("toggle", () => {
     if (!item.open) return;
     illustrations.forEach((art, i) => (art.hidden = i !== index));
+    if (location.hash !== "#" + item.id && (index > 0 || location.hash))
+      history.replaceState(null, "", "#" + item.id);
   });
 });
+// Keep the open feature in the address so it can be shared and survives a refresh.
+function openLinked() {
+  const linked = [...features].find((item) => "#" + item.id === location.hash);
+  if (linked) linked.open = true;
+}
+openLinked();
+addEventListener("hashchange", openLinked);
 
 // Keep a working, version-pinned download if GitHub is unavailable or rate-limits requests.
 if (location.protocol === "https:") {

@@ -12,31 +12,31 @@ Open the latest **.dmg**, drag **Drop** onto **Applications**, eject the disk an
 
 Upgrading from 1.0 or 1.1? Quit the old app and replace it once. Drop combines earlier shelves into one list in order.
 
-Starting with 1.2, the official app is Developer ID signed and notarized. It uses [Sparkle](https://sparkle-project.org/) to check GitHub for stable releases about every four hours while running. It downloads verified updates automatically and installs them when you quit. Use **… → Check for Updates…** to update sooner or turn off automatic updates in **Settings**. Update requests contact GitHub and its download servers. They do not send your files or clipboard history.
+Starting with 1.2, the official app is Developer ID signed and notarized. It uses [Sparkle](https://sparkle-project.org/) to check GitHub for stable releases about every four hours while running. It downloads verified updates automatically and installs them when you quit. Use **… → Check for updates…** to update sooner or turn off automatic updates in **Settings**. Update requests contact GitHub and its download servers. They do not send your files or clipboard history.
 
 ## Use Drop
 
 * Press **Control–Option–D** or click the menu bar icon. Drop files into the window, click the empty area to browse or press **Command–V** to paste. Shaking horizontally while dragging from Finder brings Drop to your pointer. Finder also offers **Open With → Drop** and, where available, **Services → Add to Drop**.
-* Drop a MOV and click **Convert to MP4**. For a HEIC photo, click **Convert to JPEG**. Use the arrow to pick another format. The converted copy is selected automatically. Drag it out or click **Save** to keep it in a folder.
+* Drop a MOV and click **Convert to MP4**. For a HEIC photo, click **Convert to JPEG**. Use the arrow beside it to pick another format. The converted copy is selected automatically. Drag it out or click **Save** to keep it in a folder.
 * Select multiple items with Shift or Command to convert a batch. With a mixed selection, use **Convert** and pick the format under the media type you want. Other files stay untouched. With nothing selected, actions use the whole list.
 * Press Space to preview, Delete to remove or **Command–Z** to undo a list change. Drag to reorder, or use Option–Up/Down. **Command–C** copies the selection and **Command–S** saves copies.
 * **…** holds clipboard history, workflows, settings, favorite folders and extra media actions. For other files use **Actions** at the bottom. In the editor, use **Add step** and **Save workflow** to reuse a series of actions.
-* **Control–Option–V** opens clipboard history. Enable capture in Settings only if wanted. Search by name, link or copied text. Pause, exclude frontmost apps by comma-separated names or bundle IDs, change retention or clear history. Change either global shortcut in Settings.
+* **Control–Option–V** opens clipboard history. Enable capture in Settings only if wanted. Search by name, link or copied text. Pause it there. In Settings, list apps to skip (names or bundle IDs, separated by commas), choose how long to keep items or delete the history. Change either global shortcut in Settings.
 * In Shortcuts, look for **Add Files to Drop** and **Show Drop**. The Files action imports a copy. macOS may need to register the app after its first launch.
-* To share, select regular files, choose **… → Share with QR code**, choose expiry and explicitly start. Use a trusted private LAN. The link is an unencrypted HTTP bearer link. Anyone who has it and can reach this Mac can download until expiry or **Stop sharing**. Multiple files become a ZIP. Archive folders separately. Closing the sheet stops the server.
+* To share, select regular files, choose **… → Share with QR code**, choose when the link expires and click **Start sharing**. Use a trusted private LAN. The link is an unencrypted HTTP bearer link. Anyone who has it and can reach this Mac can download until expiry or **Stop sharing**. Multiple files become a ZIP. Archive folders separately. Closing the sheet stops the server.
 
 ## Storage and privacy
 
-The list persists between launches until cleared. Local files are references. Keep originals in place. Pasted data, Shortcuts imports and action results live inside Drop’s private working directory. Export anything you want to keep **before** removing it. One list edit can be undone. Undo never deletes an exported file. Copies are numbered on collision. A cancelled batch may leave already completed copies in the destination. Cancellation of a native operation or file copy can wait until the current step returns.
+The list persists between launches until you remove the items. Local files are references. Keep originals in place. Pasted data, Shortcuts imports and action results live inside Drop’s private working directory. Export anything you want to keep **before** removing it. One list edit can be undone. Undo never deletes an exported file. Copies are numbered on collision. A cancelled batch may leave already completed copies in the destination. Cancellation of a native operation or file copy can wait until the current step returns.
 
-The index, workflows and generated files are under `~/Library/Application Support/local.egesuren.Drop`. History is off by default, stored locally without separate encryption and limited to 200 entries plus the chosen age limit. Marked concealed, transient and recognizable sensitive items are skipped. Detection is imperfect. Exclusions depend on the frontmost app at sampling time. Clear history separately from the list. All conversions run locally.
+The index, workflows and generated files are under `~/Library/Application Support/local.egesuren.Drop`. History is off by default, stored locally without separate encryption and limited to 200 entries plus the chosen age limit. Marked concealed, transient and recognizable sensitive items are skipped. Detection is imperfect. Exclusions depend on the frontmost app at sampling time. Delete clipboard history separately from the list. All conversions run locally.
 
 ## Format notes
 
 - Photo outputs include JPEG, PNG, HEIC, TIFF and AVIF. Images export as a single still. JPEG flattens transparency onto white. Redact burns one rectangular area per step into a new PNG. Percentages apply to all selected images. Inspect the output before sharing. Device frames are generic. Image compression uses JPEG and loses transparency. Compression may increase the size of already efficient files.
-- PDF compression rasterizes pages. Use unlocked PDFs. For page extraction enter a range such as `1-3,5`. Check copies for forms, annotations, signatures and layout before relying on them.
+- PDF compression rasterizes pages. Use unlocked PDFs. To extract pages, enter a range such as `1-3,5`. Check copies for forms, annotations, signatures and layout before relying on them.
 - Media conversion uses local FFmpeg. Movie conversion supports MP4, MOV and MKV with H.264, plus WebM with VP9. Conversions re-encode video and strip metadata. Normalize on video requires audio and an MP4-compatible video stream. Audio choices include WAV, FLAC, MP3 and M4A. GIF uses a short segment at 480 px wide. Native previews depend on system codec support.
-- Transcription requires an installed Apple speech model and audio readable by AVFoundation. Try en_US, and convert unsupported inputs to WAV first. Translation uses installed macOS language pairs only. Text actions expect UTF-8 up to 16 MB.
+- Transcription requires an installed Apple speech model and audio readable by AVFoundation. Pick one of the installed languages, and convert unsupported inputs to WAV first. Translation uses installed macOS language pairs only. Text actions expect UTF-8 up to 16 MB.
 
 ## Build and test
 

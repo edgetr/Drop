@@ -162,7 +162,7 @@ extension Engine {
         .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey,
       ])
       guard v.isRegularFile == true, v.isSymbolicLink != true, v.isAliasFile != true else {
-        throw Problem("Share regular files only. Archive folders first.")
+        throw Problem("Folders can’t be shared. Create a ZIP first.")
       }
     }
     if urls.count == 1 {
@@ -170,7 +170,7 @@ extension Engine {
       guard
         (try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])).isSymbolicLink
           == false
-      else { throw Problem("Cannot share a link.") }
+      else { throw Problem("This file is a link to another file. Share the original.") }
       return file
     }
     return try await run(Recipe(steps: [Step(.zip)]), urls)[0]

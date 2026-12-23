@@ -12,6 +12,7 @@ extension URL {
   var folder: Bool { (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
   var bytes: Int64 { Int64((try? resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
   var kind: UTType { folder ? .folder : UTType(filenameExtension: ext) ?? .data }
+  var shortPath: String { (path as NSString).abbreviatingWithTildeInPath }
   var present: Bool { fm.fileExists(atPath: path) }
   func under(_ parent: URL) -> Bool {
     let p = parent.resolvingSymlinksInPath().standardizedFileURL.path
@@ -43,10 +44,10 @@ struct Entry: Identifiable, Codable, Equatable {
   var convertedFormat: String?
   var title: String { label ?? url.lastPathComponent }
   var detail: String {
-    guard url.present else { return "Missing • Locate the original" }
+    guard url.present else { return "File missing" }
     if payload == .link { return "Web link" }
-    if payload == .text { return "Text • " + size(url.bytes) }
-    return url.folder ? "Folder" : "\(url.ext.uppercased())  ·  \(size(url.bytes))"
+    if payload == .text { return "Text" }
+    return url.folder ? "Folder" : size(url.bytes)
   }
 }
 struct Shelf: Identifiable, Codable, Equatable {

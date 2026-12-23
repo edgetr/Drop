@@ -95,7 +95,9 @@ func decorated(_ image: CGImage, _ step: Step) throws -> CGImage {
   ctx.draw(image, in: rect)
   if redact {
     let b = step.box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-    guard b.width > 0 && b.height > 0 else { throw Problem("Select a region first.") }
+    guard b.width > 0 && b.height > 0 else {
+      throw Problem("Drag across the image to choose an area.")
+    }
     ctx.setBlendMode(.copy)
     ctx.setShouldAntialias(false)
     ctx.setFillColor(CGColor(gray: 0, alpha: 1))
@@ -105,7 +107,7 @@ func decorated(_ image: CGImage, _ step: Step) throws -> CGImage {
         height: rect.height * b.height
       ).integral)
   }
-  guard let output = ctx.makeImage() else { throw Problem("Failed to render.") }
+  guard let output = ctx.makeImage() else { throw Problem("Couldn’t create the image.") }
   return output
 }
 extension Engine {
@@ -131,13 +133,13 @@ extension Engine {
       let handler = VNImageRequestHandler(cgImage: image)
       try handler.perform([request])
       guard let mask = request.results?.first, !mask.allInstances.isEmpty else {
-        throw Problem("No foreground subject found.")
+        throw Problem("No subject found in this image.")
       }
       let buffer = try mask.generateMaskedImage(
         ofInstances: mask.allInstances, from: handler, croppedToInstancesExtent: false)
       let ci = CIImage(cvPixelBuffer: buffer)
       guard let result = renderer.createCGImage(ci, from: ci.extent) else {
-        throw Problem("Mask creation failed.")
+        throw Problem("Couldn’t remove the background.")
       }
       image = result
     case .ocr:
@@ -163,7 +165,7 @@ extension Engine {
       guard let opaque = ctx.makeImage() else { throw Problem("JPEG conversion failed.") }
       image = opaque
     }
-    let suffix = s.action == .image ? "" : " • " + s.action.rawValue
+    let suffix = s.action == .image ? "" : " " + s.action.rawValue
     let out = dir.appendingPathComponent(file.stem + suffix + "." + ext)
     try writeImage(image, out, quality: s.action == .image ? 0.93 : s.quality)
     return out
@@ -173,7 +175,7 @@ extension Engine {
     var outputs = [URL]()
     let name = files[0].stem
     func save(_ doc: PDFDocument, _ suffix: String) throws {
-      let url = dir.appendingPathComponent(name + " • " + suffix + ".pdf")
+      let url = dir.appendingPathComponent(name + " " + suffix + ".pdf")
       guard doc.pageCount > 0, doc.write(to: url), PDFDocument(url: url)?.pageCount == doc.pageCount
       else { throw Problem("Couldn’t save PDF.") }
       outputs.append(url)

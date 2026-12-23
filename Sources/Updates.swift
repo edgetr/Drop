@@ -44,10 +44,8 @@ struct UpdateSettings: View {
     _automatic = SwiftUI.State(initialValue: updates.automatic)
   }
   var body: some View {
-    Toggle("Automatically check for and install updates", isOn: $automatic)
+    Toggle("Install updates automatically", isOn: $automatic).tint(ocean)
       .onChange(of: automatic) { updates.automatic = automatic }
-    Text("Drop checks GitHub every four hours and installs downloaded updates when you quit.").font(
-      .caption
-    ).foregroundStyle(.secondary)
+      .help("Drop checks GitHub every four hours and installs updates when you quit.")
   }
 }
