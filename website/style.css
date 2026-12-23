@@ -599,9 +599,21 @@ footer .primary {
   font-size: 15px;
   font-weight: 550;
 }
-.maker:hover {
+.maker:hover,
+.family a:hover {
   text-decoration: underline;
   text-underline-offset: 5px;
+}
+.family {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 22px;
+  font-size: 15px;
+  font-weight: 550;
+}
+.family > * {
+  padding: 11px 0;
 }
 dialog {
   width: min(560px, 94%);
