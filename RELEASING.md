@@ -13,7 +13,7 @@ Use `Scripts/release` from a trusted Mac. A tag or a release created in the GitH
 1. Increase the numeric `CFBundleVersion` and the dotted `CFBundleShortVersionString` in Info.plist. For example, after 1.2 (3), use 1.3 (4).
 2. Write `Releases/v1.3.md` for that version, or let GitHub generate notes. Commit the changes, push main, and check that the working tree is clean.
 3. Run `Scripts/release`. It validates the release settings, builds the app, collects corresponding media sources, signs and notarizes the app and installer, signs the ZIP and feed, and tests the extracted ZIP. It uploads all assets to a draft before making it public and marking it Latest.
-4. Open the release on GitHub. Verify the public feed and test **Check for Updates…** on a previous installation.
+4. Open the release on GitHub. Verify the public feed and test **Check for updates…** on a previous installation.
 
 If publishing is interrupted, check the draft and its assets before retrying. Keep the last complete release marked Latest until the new one is ready. Correct a bad public build by shipping a higher build number.
 

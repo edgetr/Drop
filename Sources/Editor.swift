@@ -1,217 +1,331 @@
 import AVFoundation
+import Speech
 import SwiftUI
+import Translation
+
+func languageName(_ code: String) -> String {
+  Locale.current.localizedString(forIdentifier: code) ?? code
+}
 
 struct Editor: View {
   @ObservedObject var m: Model
   @State var naming = false
+  @State private var height: CGFloat = 0
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text(m.draft.steps.count == 1 ? m.draft.steps[0].action.rawValue : "Workflow").font(
-          .title2.bold())
+    let steps = m.draft.steps
+    VStack(alignment: .leading, spacing: 20) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(steps.count == 1 ? steps[0].action.title : "Workflow").font(.title2.bold())
+          .help(steps.count == 1 ? steps[0].action.tip : "")
         Spacer()
-        Text(m.inputs.count == 1 ? "1 item" : "\(m.inputs.count) items").foregroundStyle(.secondary)
+        if m.inputs.count > 1 {
+          Text("\(m.inputs.count) items").foregroundStyle(.secondary)
+        }
       }
       ScrollView {
-        VStack(spacing: 12) {
-          if m.draft.steps.isEmpty {
-            Text("Add a step to start. Each step uses the previous result.").foregroundStyle(
-              .secondary
-            ).padding()
-          }
+        VStack(alignment: .leading, spacing: 24) {
           ForEach($m.draft.steps) { $s in
-            VStack(alignment: .leading, spacing: 10) {
-              HStack {
-                Text(m.draft.steps.count == 1 ? "Options" : s.action.rawValue).font(.headline)
-                Spacer()
-                if let i = m.draft.steps.firstIndex(where: { $0.id == s.id }) {
-                  if i > 0 { Glyph("arrow.up", "Move earlier") { m.draft.steps.swapAt(i - 1, i) } }
-                  Glyph("minus.circle", "Remove step") { m.draft.steps.remove(at: i) }
+            if steps.count > 1 || s.action.hasOptions {
+              VStack(alignment: .leading, spacing: 10) {
+                if steps.count > 1 {
+                  HStack {
+                    Text(s.action.title).font(.headline).help(s.action.tip)
+                    Spacer()
+                    if let i = steps.firstIndex(where: { $0.id == s.id }) {
+                      if i > 0 {
+                        Glyph("arrow.up", "Move earlier") { m.draft.steps.swapAt(i - 1, i) }
+                      }
+                      Glyph("minus.circle", "Remove step") { m.draft.steps.remove(at: i) }
+                    }
+                  }
                 }
-              }
-              Options(step: $s, url: s.id == m.draft.steps.first?.id ? m.inputs.first : nil)
-              Text(s.action.tip).font(.callout).foregroundStyle(.secondary).fixedSize(
-                horizontal: false, vertical: true)
-            }.padding(14).background(.background, in: RoundedRectangle(cornerRadius: 14))
-          }
-        }.padding(1)
-      }
-      HStack {
-        Menu("Add step") {
-          ForEach(["Images", "Media", "PDF", "Text", "Files"], id: \.self) { group in
-            let possible = m.draft.steps.isEmpty ? m.actions : Action.allCases
-            let choices = possible.filter { $0.group == group }
-            if !choices.isEmpty {
-              Menu(group) {
-                ForEach(choices) { a in Button(a.rawValue) { m.draft.steps.append(Step(a)) } }
+                if s.action.hasOptions {
+                  Options(
+                    step: $s, url: s.id == steps.first?.id ? m.inputs.first : nil,
+                    batch: m.inputs.count > 1)
+                }
               }
             }
           }
-        }.fixedSize()
-        Spacer()
-        Menu(m.draft.destination?.lastPathComponent ?? "Keep in Drop") {
-          Button("Keep in Drop") { m.draft.destination = nil }
-          ForEach(m.state.destinations, id: \.self) { d in
-            Button(d.path) { m.draft.destination = d }
+          Menu("Add step") {
+            ForEach(["Images", "Media", "PDF", "Text", "Files"], id: \.self) { group in
+              let possible = steps.isEmpty ? m.actions : Action.allCases
+              let choices = possible.filter { $0.group == group }
+              if !choices.isEmpty {
+                Menu(group) {
+                  ForEach(choices) { a in
+                    Button(a.title) { m.draft.steps.append(Step(a)) }.help(a.tip)
+                  }
+                }
+              }
+            }
+          }.fixedSize().help("Each step uses the result of the one before it.")
+        }
+        // Leave room for focus rings, which the scroll view would clip.
+        .padding(4).frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.height
+        } action: {
+          height = $0
+        }
+      }.frame(height: min(height, 380)).scrollBounceBehavior(.basedOnSize).padding(-4)
+      VStack(spacing: 10) {
+        OptionRow("Save to") {
+          Menu(m.draft.destination?.lastPathComponent ?? "Drop") {
+            Button("Drop") { m.draft.destination = nil }
+            ForEach(m.state.destinations, id: \.self) { d in
+              Button(d.shortPath) { m.draft.destination = d }
+            }
+            Button("Choose folder…") { m.pickFolder { m.draft.destination = $0 } }
+          }.fixedSize().help(m.draft.destination?.shortPath ?? "")
+        }
+        if naming {
+          OptionRow("Workflow name") {
+            TextField("Workflow name", text: $m.draft.name).textFieldStyle(.roundedBorder)
           }
-          Button("Choose folder…") { m.pickFolder { m.draft.destination = $0 } }
-        }.frame(maxWidth: 220).help(m.draft.destination?.path ?? "Add results to Drop")
+        }
       }
-      Divider()
-      if naming {
-        TextField("Workflow name", text: $m.draft.name).textFieldStyle(.roundedBorder)
-      }
+      SheetError(m: m)
       HStack {
         Button("Cancel") { m.pane = nil }.keyboardShortcut(.cancelAction)
         Spacer()
-        Button(naming ? "Save" : "Save workflow…") {
+        Button(naming ? "Save workflow" : "Save workflow…") {
           if naming {
             m.saveDraft()
           } else {
             if m.draft.name == "New workflow" {
-              m.draft.name = m.draft.steps.map { $0.action.rawValue }.joined(separator: " → ")
+              m.draft.name = steps.map { $0.action.title }.joined(separator: ", ")
             }
             naming = true
           }
         }.disabled(
-          m.draft.steps.isEmpty
+          steps.isEmpty
             || (naming && m.draft.name.trimmingCharacters(in: .whitespaces).isEmpty))
-        Button(m.draft.destination == nil ? "Run" : "Run & copy") { m.run(m.draft) }
-          .keyboardShortcut(.defaultAction).disabled(m.draft.steps.isEmpty || m.inputs.isEmpty)
+        Button(steps.count == 1 ? steps[0].action.title : "Run workflow") { m.run(m.draft) }
+          .keyboardShortcut(.defaultAction).disabled(steps.isEmpty || m.inputs.isEmpty)
+          .buttonStyle(.borderedProminent).tint(ocean)
       }
-    }.padding(20).frame(width: 466, height: 555)
+    }.padding(20).frame(width: 466).tint(.primary)
+  }
+}
+/// One labelled control, aligned with the rows above and below it.
+struct OptionRow<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
+  init(_ title: String, @ViewBuilder content: () -> Content) {
+    self.title = title
+    self.content = content()
+  }
+  var body: some View {
+    HStack(spacing: 8) {
+      Text(title).frame(width: 104, alignment: .leading)
+      content
+      Spacer(minLength: 0)
+    }
   }
 }
 struct Options: View {
   @Binding var step: Step
   var url: URL?
+  var batch = false
   @State var preview: CGImage?
   @State var estimate = ""
+  @State var unavailable = false
   @State var seconds = 0.0
+  @State var languages = [String]()
+  private var previews: Bool {
+    guard let url else { return false }
+    return step.action.group == "Images"
+      || ([.trim, .gif].contains(step.action) && Action.video.accepts(url))
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if let preview {
-        let aspect = CGFloat(preview.width) / CGFloat(preview.height)
-        Image(decorative: preview, scale: 1).resizable().aspectRatio(contentMode: .fit)
-          .frame(width: min(380, 174 * aspect), height: min(174, 380 / aspect))
-          .overlay {
-            if step.action == .redact {
-              GeometryReader { g in
-                let w = g.size.width
-                let h = g.size.height
-                Color.black.frame(width: w * step.box.width, height: h * step.box.height).offset(
-                  x: w * step.box.minX, y: h * step.box.minY)
-                Color.clear.contentShape(Rectangle()).gesture(
-                  DragGesture(minimumDistance: 2).onChanged { e in
-                    let rect = CGRect(
-                      x: e.startLocation.x / w, y: e.startLocation.y / h,
-                      width: e.translation.width / w, height: e.translation.height / h
-                    ).standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-                    if rect.width > 0 && rect.height > 0 { step.box = rect }
-                  })
-              }
-            }
-          }.frame(maxWidth: .infinity)
+      if previews {
+        ZStack {
+          if let preview { picture(preview) }
+          if unavailable { Text("Preview unavailable").foregroundStyle(.secondary) }
+        }.frame(maxWidth: .infinity).frame(height: 174)
       }
-      if !estimate.isEmpty { Text(estimate).font(.caption).foregroundStyle(.secondary) }
-      if !step.action.choices.isEmpty {
-        Picker("Style or format", selection: $step.option) {
-          ForEach(step.action.choices, id: \.self) { Text($0) }
-        }.labelsHidden()
-      }
-      switch step.action {
-      case .resize: TextField("Long edge (px)", text: $step.value)
-      case .redact:
-        HStack {
-          percent("Left", $step.box.origin.x)
-          percent("Top", $step.box.origin.y)
-          percent("Width", $step.box.size.width)
-          percent("Height", $step.box.size.height)
-        }
-        Text("Percent of image, measured from top left. Applies to every input.").font(.caption)
-      case .compress, .reduce:
-        Slider(value: $step.quality, in: 0.1...1) { Text("Quality  \(Int(step.quality*100))%") }
-      case .trim, .gif:
-        if seconds > 0 {
-          Slider(value: $step.start, in: 0...seconds)
-          Text("Source • \(seconds,format:.number.precision(.fractionLength(2))) s").font(.caption)
-        }
-        HStack {
-          Text("Start (s)")
-          TextField("Start", value: $step.start, format: .number)
-          Text("Length (s)")
-          TextField("Duration", value: $step.duration, format: .number)
-        }
-      case .rename:
-        TextField("Name prefix", text: $step.value)
-        Text("\(step.value) 001, \(step.value) 002, …").font(.caption)
-      case .pages: TextField("Page range", text: $step.value)
-      case .speech: TextField("Locale, e.g. en-US", text: $step.value)
-      case .translate:
-        HStack {
-          TextField("Source", text: $step.value)
-          Image(systemName: "arrow.right")
-          TextField("Target", text: $step.target)
-        }
-      default: EmptyView()
+      controls
+      if let caution = step.action.caution(batch: batch) {
+        Text(caution).fixedSize(horizontal: false, vertical: true)
       }
     }.textFieldStyle(.roundedBorder)
-      .task(id: step) {
-        let s = step
-        guard let url else { return }
-        if s.action.group == "Images" {
-          try? await Task.sleep(nanoseconds: 90_000_000)
-          guard !Task.isCancelled else { return }
-          let result = await Task.detached(priority: .userInitiated) { () -> (CGImage?, String) in
-            guard let image = try? sourceImage(url, maxEdge: 760) else {
-              return (nil, "Preview unavailable")
-            }
-            if [.frame, .backdrop].contains(s.action) { return (try? decorated(image, s), "") }
-            if s.action == .compress,
-              let data = NSBitmapImageRep(cgImage: image).representation(
-                using: .jpeg, properties: [.compressionFactor: s.quality])
-            {
-              let ratio = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-              var scale = 1.0
-              if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-                let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
-                let w = info[kCGImagePropertyPixelWidth as String] as? Double,
-                let h = info[kCGImagePropertyPixelHeight as String] as? Double
-              {
-                scale = w * h / Double(image.width * image.height)
-              }
-              return (
-                NSBitmapImageRep(data: data)?.cgImage,
-                "\(size(Int64(ratio))) → about \(size(Int64(Double(data.count)*scale))) • first image"
-              )
-            }
-            return (image, "Source • " + url.lastPathComponent)
-          }.value
-          if !Task.isCancelled {
-            preview = result.0
-            estimate = result.1
-          }
-        } else if [.trim, .gif].contains(s.action) {
-          let asset = AVURLAsset(url: url)
-          if seconds == 0, let t = try? await asset.load(.duration).seconds, t.isFinite {
-            seconds = t
-          }
-          try? await Task.sleep(nanoseconds: 120_000_000)
-          if !Task.isCancelled && Action.video.accepts(url) && s.start.isFinite {
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.maximumSize = CGSize(width: 760, height: 348)
-            generator.appliesPreferredTrackTransform = true
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.1, preferredTimescale: 600)
-            let frame = try? await generator.image(
-              at: CMTime(seconds: s.start, preferredTimescale: 600))
-            if !Task.isCancelled {
-              preview = frame?.image
-              estimate = frame == nil ? "Frame unavailable at this position." : ""
-            }
+      .task(id: step.action) { await loadLanguages() }
+      .task(id: step) { await loadPreview() }
+  }
+  private func picture(_ preview: CGImage) -> some View {
+    let aspect = CGFloat(preview.width) / CGFloat(preview.height)
+    return Image(decorative: preview, scale: 1).resizable().aspectRatio(contentMode: .fit)
+      .frame(width: min(380, 174 * aspect), height: min(174, 380 / aspect))
+      .overlay {
+        if step.action == .redact {
+          GeometryReader { g in
+            let w = g.size.width
+            let h = g.size.height
+            Color.black.frame(width: w * step.box.width, height: h * step.box.height).offset(
+              x: w * step.box.minX, y: h * step.box.minY)
+            Color.clear.contentShape(Rectangle()).pointerStyle(.rectSelection)
+              .help("Drag to choose the area to cover.").gesture(
+                DragGesture(minimumDistance: 2).onChanged { e in
+                  let rect = CGRect(
+                    x: e.startLocation.x / w, y: e.startLocation.y / h,
+                    width: e.translation.width / w, height: e.translation.height / h
+                  ).standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                  if rect.width > 0 && rect.height > 0 { step.box = rect }
+                })
           }
         }
       }
+  }
+  @ViewBuilder private var controls: some View {
+    if !step.action.choices.isEmpty {
+      OptionRow(choiceLabel) {
+        Picker(choiceLabel, selection: $step.option) {
+          ForEach(step.action.choices, id: \.self) {
+            Text(step.action == .rotate ? $0 + "°" : $0).tag($0)
+          }
+        }.labelsHidden().fixedSize()
+      }
+    }
+    switch step.action {
+    case .resize: OptionRow("Long edge (px)") { TextField("Long edge", text: $step.value) }
+    case .redact:
+      HStack {
+        percent("Left (%)", $step.box.origin.x)
+        percent("Top (%)", $step.box.origin.y)
+        percent("Width (%)", $step.box.size.width)
+        percent("Height (%)", $step.box.size.height)
+      }
+    case .compress, .reduce:
+      OptionRow("Quality") {
+        Slider(value: $step.quality, in: 0.1...1).tint(ocean).accessibilityLabel("Quality")
+        Text("\(Int(step.quality*100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+      }
+      if step.action == .compress && url != nil {
+        OptionRow(batch ? "First image" : "File size") { Text(estimate).monospacedDigit() }
+      }
+    case .trim, .gif:
+      OptionRow("Start (s)") {
+        TextField("Start", value: $step.start, format: .number).frame(width: 70)
+        if url != nil {
+          Slider(value: $step.start, in: 0...max(seconds, 0.01)).tint(ocean).disabled(seconds == 0)
+            .accessibilityLabel("Start")
+          Text("\(seconds, format: .number.precision(.fractionLength(2))) s").monospacedDigit()
+            .help("Length of the original")
+        }
+      }
+      OptionRow("Length (s)") {
+        TextField("Length", value: $step.duration, format: .number).frame(width: 70)
+      }
+    case .rename: OptionRow("Name") { TextField("Name", text: $step.value) }
+    case .pages:
+      OptionRow("Pages") { TextField("Pages", text: $step.value, prompt: Text("1-3,5")) }
+        .help("Separate pages and ranges with commas, such as 1-3,5.")
+    case .speech: language("Language", $step.value)
+    case .translate:
+      language("From", $step.value)
+      language("To", $step.target)
+    default: EmptyView()
+    }
+  }
+  private var choiceLabel: String {
+    switch step.action {
+    case .backdrop, .frame: return "Background"
+    case .rotate: return "Rotation"
+    case .format: return "Style"
+    default: return "Format"
+    }
+  }
+  private func language(_ title: String, _ value: Binding<String>) -> some View {
+    OptionRow(title) {
+      Picker(title, selection: value) {
+        ForEach(
+          Set(languages + [value.wrappedValue]).sorted { languageName($0) < languageName($1) },
+          id: \.self
+        ) { Text(languageName($0)).tag($0) }
+      }.labelsHidden().fixedSize()
+    }
+  }
+  private func loadLanguages() async {
+    switch step.action {
+    case .speech:
+      let installed = await SpeechTranscriber.installedLocales
+      languages = installed.map(\.identifier)
+      // The Mac's region may have no speech model of its own. Pick the closest installed one.
+      let wanted = Locale(identifier: step.value).language
+      let code = wanted.languageCode?.identifier ?? ""
+      let usual = Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier)
+        .region
+      if let match = installed.first(where: { $0.language == wanted })
+        ?? installed.first(where: {
+          $0.language.languageCode == wanted.languageCode && $0.region == usual
+        })
+        ?? installed.first(where: { $0.language.languageCode == wanted.languageCode })
+      {
+        step.value = match.identifier
+      }
+    case .translate:
+      languages = await LanguageAvailability().supportedLanguages.map(\.minimalIdentifier)
+    default: break
+    }
+  }
+  private func loadPreview() async {
+    let s = step
+    guard let url else { return }
+    if s.action.group == "Images" {
+      try? await Task.sleep(nanoseconds: 90_000_000)
+      guard !Task.isCancelled else { return }
+      let result = await Task.detached(priority: .userInitiated) { () -> (CGImage?, String) in
+        guard let image = try? sourceImage(url, maxEdge: 760) else {
+          return (nil, "")
+        }
+        if [.frame, .backdrop].contains(s.action) { return (try? decorated(image, s), "") }
+        if s.action == .compress,
+          let data = NSBitmapImageRep(cgImage: image).representation(
+            using: .jpeg, properties: [.compressionFactor: s.quality])
+        {
+          let original = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+          var scale = 1.0
+          if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
+            let w = info[kCGImagePropertyPixelWidth as String] as? Double,
+            let h = info[kCGImagePropertyPixelHeight as String] as? Double
+          {
+            scale = w * h / Double(image.width * image.height)
+          }
+          return (
+            NSBitmapImageRep(data: data)?.cgImage,
+            "About \(size(Int64(Double(data.count) * scale))), was \(size(Int64(original)))"
+          )
+        }
+        return (image, "")
+      }.value
+      if !Task.isCancelled {
+        preview = result.0
+        unavailable = result.0 == nil
+        estimate = result.1
+      }
+    } else if [.trim, .gif].contains(s.action) {
+      let asset = AVURLAsset(url: url)
+      if seconds == 0, let t = try? await asset.load(.duration).seconds, t.isFinite {
+        seconds = t
+      }
+      try? await Task.sleep(nanoseconds: 120_000_000)
+      if !Task.isCancelled && Action.video.accepts(url) && s.start.isFinite {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.maximumSize = CGSize(width: 760, height: 348)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.1, preferredTimescale: 600)
+        let frame = try? await generator.image(
+          at: CMTime(seconds: s.start, preferredTimescale: 600))
+        if !Task.isCancelled {
+          preview = frame?.image
+          unavailable = frame == nil
+        }
+      }
+    }
   }
   func percent(_ title: String, _ binding: Binding<CGFloat>) -> some View {
     VStack(alignment: .leading) {

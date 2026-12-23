@@ -3,46 +3,59 @@ import SwiftUI
 struct Preferences: View {
   @ObservedObject var m: Model
   @State var confirm = false
+  @State private var height: CGFloat = 400
   var body: some View {
-    VStack {
+    VStack(spacing: 0) {
       Form {
-        Section("Drop") {
-          Toggle("Shake horizontally while dragging to show Drop", isOn: $m.state.shake)
-          Picker("Show Drop", selection: $m.state.shortcut) {
+        Section {
+          Toggle("Show Drop when I shake a dragged file", isOn: $m.state.shake).tint(ocean)
+          Picker("Show Drop with", selection: $m.state.shortcut) {
             ForEach(keyNames.indices, id: \.self) { Text(keyNames[$0]) }
           }
-          Picker("Show clipboard", selection: $m.state.historyShortcut) {
+          Picker("Show clipboard history with", selection: $m.state.historyShortcut) {
             ForEach(keyNames.indices, id: \.self) { Text(keyNames[$0]) }
           }
           if !m.keyIssue.isEmpty { Text(m.keyIssue).foregroundStyle(.red) }
-          Text(
-            "Removing an item leaves the original untouched. Export generated files before clearing Drop."
-          ).font(.caption).foregroundStyle(.secondary)
-        }
-        if App.shared.updates.isEnabled {
-          Section("Updates") {
-            UpdateSettings(updates: App.shared.updates)
-          }
+          if App.shared.updates.isEnabled { UpdateSettings(updates: App.shared.updates) }
         }
         Section("Clipboard history") {
-          Toggle("Save future copies on this Mac", isOn: $m.state.capture)
+          Toggle("Save copied items on this Mac", isOn: $m.state.capture).tint(ocean)
           Text(
-            "Keeps up to 200 items on disk. Drop skips concealed and transient copies, but can’t detect every secret. Pause before copying sensitive data."
-          ).font(.callout).foregroundStyle(.secondary)
-          Picker("Keep for", selection: $m.state.retention) {
-            ForEach([1, 3, 7, 14, 30], id: \.self) { n in Text(n == 1 ? "1 day" : "\(n) days") }
+            "Drop skips passwords it recognizes, but can miss some. Pause clipboard history before copying sensitive data."
+          ).foregroundStyle(.secondary)
+          if m.state.capture || !m.state.history.isEmpty {
+            Picker("Keep for", selection: $m.state.retention) {
+              ForEach([1, 3, 7, 14, 30], id: \.self) { n in Text(n == 1 ? "1 day" : "\(n) days") }
+            }.help("Drop keeps up to 200 items.")
           }
-          TextField(
-            "Skip frontmost apps", text: $m.state.exclusions, prompt: Text("Passwords, 1Password"))
-          Button("Clear history…", role: .destructive) { confirm = true }.disabled(
-            m.state.history.isEmpty)
+          if m.state.capture {
+            TextField("Skip these apps", text: $m.state.exclusions, axis: .vertical)
+              .help("Separate app names with commas. Drop saves nothing while one is in front.")
+          }
+          if !m.state.history.isEmpty {
+            HStack {
+              if confirm {
+                Text("Delete all saved items?")
+                Spacer()
+                Button("Cancel") { confirm = false }
+                Button("Delete", role: .destructive) {
+                  confirm = false
+                  m.state.history = []
+                  m.selection = []
+                  m.save()
+                }
+              } else {
+                Button("Delete clipboard history…", role: .destructive) { confirm = true }
+              }
+            }
+          }
         }
-        Section("Favorite destinations") {
+        Section("Favorite folders") {
           ForEach(m.state.destinations, id: \.self) { url in
             HStack {
-              Text(url.path).lineLimit(1).truncationMode(.middle)
+              Text(url.shortPath).lineLimit(1).truncationMode(.middle)
               Spacer()
-              Glyph("minus.circle", "Forget folder") {
+              Glyph("minus.circle", "Remove folder") {
                 m.state.destinations.removeAll { $0 == url }
               }
             }
@@ -53,7 +66,13 @@ struct Preferences: View {
             }
           }
         }
-      }.formStyle(.grouped)
+      }.formStyle(.grouped).tint(.primary)
+        .onScrollGeometryChange(for: CGFloat.self) {
+          $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+        } action: { _, new in
+          height = new
+        }.frame(height: min(height, 560))
+      SheetError(m: m).padding(.horizontal)
       HStack {
         Text(
           "Drop "
@@ -62,8 +81,9 @@ struct Preferences: View {
         ).foregroundStyle(.secondary)
         Spacer()
         Button("Done") { m.pane = nil }.keyboardShortcut(.defaultAction)
-      }.padding([.horizontal, .bottom])
-    }.frame(width: 465, height: 565)
+          .buttonStyle(.borderedProminent)
+      }.padding()
+    }.frame(width: 465)
       .onChange(of: m.state.capture) {
         m.change = -1
         m.state.paused = false
@@ -71,13 +91,16 @@ struct Preferences: View {
       .onChange(of: m.state.shortcut) { m.refreshKeys() }
       .onChange(of: m.state.historyShortcut) { m.refreshKeys() }
       .onChange(of: m.state.retention) { m.trimHistory() }
-      .confirmationDialog("Clear clipboard history?", isPresented: $confirm) {
-        Button("Clear history", role: .destructive) {
-          m.state.history = []
-          m.selection = []
-          m.save()
-        }
-      }
+  }
+}
+/// Errors raised while a sheet is open appear inside it instead of in a second dialog.
+struct SheetError: View {
+  @ObservedObject var m: Model
+  var body: some View {
+    if let message = m.message {
+      Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
   }
 }
 struct ShareSheet: View {
@@ -86,10 +109,10 @@ struct ShareSheet: View {
   @State var minutes = 5
   var body: some View {
     VStack(spacing: 16) {
-      Text("Local download").font(.title2.bold())
+      Text("Share with QR code").font(.title2.bold())
       if let link = d.link {
         if let code = try? qrImage(link) {
-          Image(decorative: code, scale: 1).resizable().interpolation(.none).frame(
+          Image(code, scale: 1, label: Text("QR code")).resizable().interpolation(.none).frame(
             width: 216, height: 216)
         }
         Text(link).font(.caption.monospaced()).textSelection(.enabled)
@@ -102,24 +125,25 @@ struct ShareSheet: View {
       } else {
         Text(m.picked.map { $0.title }.joined(separator: ", ")).lineLimit(4)
         Text(
-          "Anyone with this link on your network can download the selected files over unencrypted HTTP. Use trusted networks only. Multiple files download as a ZIP."
-        ).foregroundStyle(.secondary)
+          "Anyone on your network who has the link can download \(m.picked.count == 1 ? "this file" : "these files"). The connection isn’t encrypted, so only share on a network you trust."
+        ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         Picker("Expires after", selection: $minutes) {
           ForEach([1, 5, 10, 30], id: \.self) { n in Text("\(n) min") }
-        }
+        }.fixedSize().tint(.primary)
       }
+      SheetError(m: m)
       HStack {
         Button(d.active ? "Stop sharing" : "Close") {
           if !d.active { m.task?.cancel() }
           d.stop()
           m.pane = nil
-        }.keyboardShortcut(.cancelAction)
+        }.keyboardShortcut(.cancelAction).tint(.primary)
         if let link = d.link {
           Button("Copy link") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(link, forType: .string)
             m.change = NSPasteboard.general.changeCount
-          }
+          }.buttonStyle(.borderedProminent)
         } else if !d.active && m.task == nil {
           Button("Start sharing") { m.run(Recipe(), shareSeconds: Double(minutes * 60)) }
             .buttonStyle(.borderedProminent)

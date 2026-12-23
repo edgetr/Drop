@@ -127,7 +127,12 @@ struct CollectionList: NSViewRepresentable {
       remove.isBordered = false
       remove.tag = row
       remove.contentTintColor = .secondaryLabelColor
-      remove.toolTip = "Remove from list"
+      remove.toolTip =
+        model.history
+        ? "Remove from clipboard history"
+        : e.url.under(model.vault.store)
+          ? "Remove. This copy is deleted unless you save it first."
+          : "Remove. The original stays in place."
       image.image = NSWorkspace.shared.icon(forFile: e.url.path)
       image.imageScaling = .scaleProportionallyUpOrDown
       if e.payload == .link {

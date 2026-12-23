@@ -103,7 +103,7 @@ final class App: NSObject, NSApplicationDelegate {
     item.button?.target = self
     item.button?.action = #selector(status)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-    item.button?.toolTip = "Drop • Right-click for options"
+    item.button?.toolTip = "Drop. Right-click for options."
     var type = EventTypeSpec(
       eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(
@@ -194,7 +194,7 @@ final class App: NSObject, NSApplicationDelegate {
         model.keyIssue = "\(keyNames[index]) is already in use. Choose another shortcut."
       }
     }
-    if !model.keyIssue.isEmpty { model.toast(model.keyIssue) }
+    if !model.keyIssue.isEmpty { model.toast("Shortcut already in use") }
   }
   func buildMenu() {
     let main = NSMenu()
@@ -232,7 +232,7 @@ final class App: NSObject, NSApplicationDelegate {
     if NSApp.currentEvent?.type == .rightMouseUp {
       let menu = NSMenu()
       menu.addItem(
-        withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: ""
+        withTitle: "Check for updates…", action: #selector(checkForUpdates), keyEquivalent: ""
       ).target = self
       menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
         self

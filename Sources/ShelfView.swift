@@ -19,36 +19,23 @@ struct DropPrompt: View {
   var body: some View {
     VStack(spacing: 12) {
       ZStack {
-        RoundedRectangle(cornerRadius: 9)
-          .fill(
-            LinearGradient(
-              colors: [
-                Color(red: 0.69, green: 0.61, blue: 1), Color(red: 0.45, green: 0.32, blue: 0.90),
-              ], startPoint: .top, endPoint: .bottom)
-          )
-          .overlay {
-            Image(systemName: "play.fill").font(.system(size: 15)).foregroundStyle(.white).offset(
-              x: 6)
-          }
-          .frame(width: 46, height: 42).rotationEffect(.degrees(12)).offset(x: 16, y: -3)
-        RoundedRectangle(cornerRadius: 9)
-          .fill(
-            LinearGradient(
-              colors: [
-                Color(red: 0.26, green: 0.84, blue: 1), Color(red: 0.03, green: 0.42, blue: 0.92),
-              ], startPoint: .topLeading, endPoint: .bottomTrailing)
-          )
-          .overlay {
-            Image(systemName: "photo.fill").font(.system(size: 24)).foregroundStyle(.white)
-          }
-          .overlay {
-            RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.45), lineWidth: 1)
-          }
-          .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
-          .frame(width: 48, height: 42).rotationEffect(.degrees(-10)).offset(x: -14, y: 3)
+        tile("play.fill", 15, Color(red: 0.49, green: 0.37, blue: 0.93), offset: 6)
+          .rotationEffect(.degrees(12)).offset(x: 16, y: -3)
+        tile("photo.fill", 24, Color(red: 0.08, green: 0.53, blue: 0.94), offset: 0)
+          .rotationEffect(.degrees(-10)).offset(x: -14, y: 3)
       }.frame(width: 86, height: 58).accessibilityHidden(true)
       Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
     }
+  }
+  private func tile(_ symbol: String, _ size: CGFloat, _ color: Color, offset: CGFloat)
+    -> some View
+  {
+    RoundedRectangle(cornerRadius: 9).fill(color)
+      .strokeBorder(.white.opacity(0.45), lineWidth: 1)
+      .overlay {
+        Image(systemName: symbol).font(.system(size: size)).foregroundStyle(.white)
+          .offset(x: offset)
+      }.frame(width: 48, height: 42)
   }
 }
 
@@ -65,13 +52,11 @@ struct ShelfView: View {
           Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 27, height: 27)
             .accessibilityHidden(true)
         }
-        Text(m.history ? "Clipboard" : "Drop").font(.system(size: 15, weight: .semibold))
+        Text(m.history ? "Clipboard history" : "Drop").font(.system(size: 15, weight: .semibold))
         if !m.note.isEmpty && !m.history {
           Text(m.note).foregroundStyle(.secondary).font(.caption).lineLimit(1)
-        } else if m.chosen.count > 1 && !m.history {
-          Text(m.selection.isEmpty ? "\(m.chosen.count) files" : "\(m.chosen.count) selected").font(
-            .caption
-          ).foregroundStyle(.secondary)
+        } else if m.selection.count > 1 && !m.history {
+          Text("\(m.selection.count) selected").font(.caption).foregroundStyle(.secondary)
         }
         Spacer(minLength: 2)
         if !m.history && !m.shelf.entries.isEmpty {
@@ -82,13 +67,15 @@ struct ShelfView: View {
       }.padding(.horizontal, 13).frame(height: 46)
       if m.history && m.state.capture {
         HStack {
-          TextField("Search clipboard", text: $m.query).textFieldStyle(.roundedBorder)
+          TextField("Search clipboard history", text: $m.query).textFieldStyle(.roundedBorder)
             .focused($search).onChange(of: m.query) { m.selection = [] }
-          Button(m.state.paused ? "Resume" : "Pause") {
+          Button {
             m.state.paused.toggle()
             m.change = -1
             m.save()
-          }
+          } label: {
+            Text(m.state.paused ? "Resume" : "Pause").frame(width: 56)
+          }.tint(.primary)
         }.padding([.horizontal, .bottom], 10).onAppear { search = true }
       }
       ZStack {
@@ -97,11 +84,17 @@ struct ShelfView: View {
         CollectionList(model: m)
         if empty {
           if m.history {
-            Text(
-              m.state.capture
-                ? (m.query.isEmpty ? "No recent copies" : "No matches") : "Clipboard history is off"
-            )
-            .foregroundStyle(.secondary)
+            VStack(spacing: 12) {
+              Text(
+                m.state.capture
+                  ? (m.query.isEmpty ? "No recent copies" : "No matches")
+                  : "Clipboard history is off"
+              ).foregroundStyle(.secondary)
+              if !m.state.capture {
+                Button("Open settings") { m.pane = .settings }.buttonStyle(.borderedProminent)
+                  .controlSize(.large)
+              }
+            }
           } else {
             DropPrompt().allowsHitTesting(false)
           }
@@ -116,26 +109,7 @@ struct ShelfView: View {
         }
       }
       .padding(.horizontal, 10)
-      if !m.busy.isEmpty {
-        HStack {
-          ProgressView().controlSize(.small)
-          Text(m.busy).lineLimit(1)
-          Spacer()
-          Button("Cancel") { m.task?.cancel() }
-        }.padding(.horizontal, 12).padding(.top, 10)
-      } else if m.history {
-        HStack {
-          if !m.picked.isEmpty {
-            Button("Copy") { m.copySelection() }
-            Spacer()
-            Button("Add to Drop") { m.addClipboard() }.buttonStyle(.borderedProminent)
-          } else if !m.state.capture {
-            Button("Clipboard settings") { m.pane = .settings }
-          }
-        }.padding(.horizontal, 12).padding(.top, 10)
-      } else if !m.shelf.entries.isEmpty {
-        controls.padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
-      }
+      footer.padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
     }.padding(.bottom, 10).background(.ultraThinMaterial).tint(ocean)
       .onChange(of: m.shelf.entries.count) { App.shared.fitContent() }
       .onChange(of: m.history) { App.shared.fitContent() }
@@ -155,27 +129,39 @@ struct ShelfView: View {
           case .share: ShareSheet(m: m, d: m.download)
           case .preview: PreviewSheet(m: m)
           }
-        }.tint(ocean).alert("Drop", isPresented: errorBinding) {
-          Button("OK") { m.message = nil }
-        } message: {
-          Text(m.message ?? "")
-        }
+        }.tint(ocean)
       }
       .alert(
-        "Drop",
+        m.message ?? "",
         isPresented: Binding(
           get: { m.message != nil && m.pane == nil }, set: { if !$0 { m.message = nil } })
       ) {
         Button("OK") { m.message = nil }
-      } message: {
-        Text(m.message ?? "")
       }
-  }
-  var errorBinding: Binding<Bool> {
-    Binding(get: { m.message != nil && m.pane != nil }, set: { if !$0 { m.message = nil } })
   }
   private func saveFiles() {
     m.pickFolder { url in m.run(Recipe(destination: url)) }
+  }
+
+  @ViewBuilder private var footer: some View {
+    if !m.busy.isEmpty {
+      HStack {
+        ProgressView().controlSize(.small)
+        Text(m.busy).lineLimit(1)
+        Spacer()
+        Button("Cancel") { m.task?.cancel() }.tint(.primary)
+      }
+    } else if m.history {
+      if !m.state.history.isEmpty {
+        HStack {
+          Button("Copy") { m.copySelection() }.tint(.primary)
+          Spacer()
+          Button("Add to Drop") { m.addClipboard() }.buttonStyle(.borderedProminent)
+        }.disabled(m.picked.isEmpty)
+      }
+    } else if !m.shelf.entries.isEmpty {
+      controls
+    }
   }
 
   @ViewBuilder private var controls: some View {
@@ -195,22 +181,24 @@ struct ShelfView: View {
         } else {
           saveButton
           Spacer()
-          Menu {
-            formats(option)
-          } label: {
-            Text("Convert to \(format)")
-          } primaryAction: {
-            m.convert(option, to: format)
+          Button("Convert to \(format)") { m.convert(option, to: format) }
+            .buttonStyle(.borderedProminent)
+          if option.formats.count > 1 {
+            Menu {
+              formats(option)
+            } label: {
+              // The hidden text gives this the same height as the buttons beside it.
+              Text(" ").overlay { Image(systemName: "chevron.down") }
+            }.fixedSize().menuStyle(.button).menuIndicator(.hidden).tint(.primary)
+              .help("Choose another format").accessibilityLabel("Choose another format")
           }
-          .fixedSize().menuStyle(.button).buttonStyle(.borderedProminent)
-          .help("Convert a copy or use the arrow to choose another format")
         }
       } else if !options.isEmpty {
         saveButton
         Spacer()
         Menu("Convert") {
           ForEach(options) { option in
-            Section("\(option.title) (\(option.files.count))") { formats(option) }
+            Section(option.title) { formats(option) }
           }
         }.fixedSize().menuStyle(.button).buttonStyle(.borderedProminent)
       } else {
@@ -237,7 +225,9 @@ struct ShelfView: View {
     ForEach(["Images", "Media", "PDF", "Text", "Files"], id: \.self) { group in
       let actions = applicable.filter { $0.group == group }
       if !actions.isEmpty {
-        Section(group) { ForEach(actions) { a in Button(a.rawValue) { m.edit(a) } } }
+        Section(group) {
+          ForEach(actions) { a in Button(a.title) { m.edit(a) }.help(a.tip) }
+        }
       }
     }
   }
@@ -272,7 +262,7 @@ struct ShelfView: View {
           if !m.state.destinations.isEmpty {
             Menu("Save to") {
               ForEach(m.state.destinations, id: \.self) { url in
-                Button(url.path) { m.run(Recipe(destination: url)) }
+                Button(url.shortPath) { m.run(Recipe(destination: url)) }
               }
             }.disabled(m.task != nil)
           }
@@ -282,14 +272,15 @@ struct ShelfView: View {
           Button("Share with QR code…") { m.pane = .share }.disabled(
             m.picked.isEmpty || m.task != nil)
           Divider()
-          Button("Clear all") { m.remove(Set(m.shelf.entries.map(\.id))) }
+          Button("Remove all") { m.remove(Set(m.shelf.entries.map(\.id))) }
+            .help("Originals stay in place. Copies you haven’t saved are deleted.")
         }
         if m.undoShelf != nil { Button("Undo last change") { m.undo() } }
         Divider()
       }
       Button("Settings…") { m.pane = .settings }
       if App.shared.updates.isEnabled {
-        Button("Check for Updates…") { App.shared.updates.check() }
+        Button("Check for updates…") { App.shared.updates.check() }
       }
       Button("Quit Drop") { NSApp.terminate(nil) }
     } label: {
@@ -314,21 +305,25 @@ struct PreviewSheet: View {
         HStack {
           Text(e.title).lineLimit(1).font(.headline)
           Spacer()
-          Glyph("chevron.left", "Previous") { m.previewIndex -= 1 }.disabled(m.previewIndex == 0)
-            .keyboardShortcut(.leftArrow, modifiers: [])
-          Glyph("chevron.right", "Next") { m.previewIndex += 1 }.disabled(
-            m.previewIndex >= m.chosen.count - 1
-          ).keyboardShortcut(.rightArrow, modifiers: [])
-          Button("Done") { m.pane = nil }.keyboardShortcut(.cancelAction)
+          if m.chosen.count > 1 {
+            Glyph("chevron.left", "Previous") { m.previewIndex -= 1 }.disabled(m.previewIndex == 0)
+              .keyboardShortcut(.leftArrow, modifiers: [])
+            Glyph("chevron.right", "Next") { m.previewIndex += 1 }.disabled(
+              m.previewIndex >= m.chosen.count - 1
+            ).keyboardShortcut(.rightArrow, modifiers: [])
+          }
+          Button("Done") { m.pane = nil }.keyboardShortcut(.cancelAction).tint(.primary)
         }
         if e.url.present {
           Quick(url: e.url)
         } else {
-          Text("The original is missing. Remove it and add it again.")
+          Text("The original is missing. Remove it and add it again.").frame(
+            maxWidth: .infinity, maxHeight: .infinity)
         }
       } else {
         Button("Close") { m.pane = nil }
       }
+      SheetError(m: m)
     }.padding().frame(width: 620, height: 500)
   }
 }

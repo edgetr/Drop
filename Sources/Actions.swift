@@ -71,31 +71,40 @@ enum Action: String, CaseIterable, Codable, Identifiable {
     default: return true
     }
   }
+  var hasOptions: Bool {
+    ![.shrink, .normalize, .merge, .split, .organize, .inspect, .clean, .qr].contains(self)
+  }
+  var title: String { self == .frame ? "Add device frame" : rawValue }
+  /// Shown as a tooltip.
   var tip: String {
     switch self {
+    case .resize: return "Sets the longest side and keeps the proportions."
+    case .compress: return "Saves a JPEG. Transparent areas become white."
+    case .image: return "Animations become a still image. JPEG makes transparent areas white."
+    case .ocr: return "Saves the words in the image as a text file."
+    case .redact: return "Covers part of the image with black."
+    case .trim: return "Saves video as MP4 and audio as M4A."
+    case .gif: return "480 pixels wide, 12 frames per second."
+    case .normalize: return "Evens out the volume. Video is saved as MP4."
+    case .speech: return "Saves the speech as a text file."
+    case .merge: return "Joins the PDFs in list order."
+    case .organize: return "Copies the files into one folder per file type."
+    case .rename: return "Numbers the copies in list order, such as Batch 001."
+    case .inspect: return "Lists the total size and largest files in a text file."
+    case .clean: return "Removes blank lines and extra spaces."
+    default: return ""
+    }
+  }
+  /// Shown in the editor, because the result can lose or reveal something.
+  func caution(batch: Bool) -> String? {
+    switch self {
     case .redact:
-      return
-        "Drag across the preview to burn a black rectangle into a flattened PNG. Check the result before sharing."
-    case .image:
-      return "Exports a single still. JPEG uses a white background for transparent pixels."
-    case .compress: return "JPEG flattens transparency. Lower quality usually saves space."
-    case .resize: return "Fit within this long edge, preserving proportions."
-    case .speech: return "Uses installed on-device speech models. Enter a locale such as en_US."
-    case .translate:
-      return "Use language codes for an installed macOS translation pair, such as en and tr."
-    case .trim: return "Enter start and duration in seconds. Movies export to MP4, audio to M4A."
-    case .normalize: return "Target −16 LUFS. Movies keep their video stream and export to MP4."
-    case .reduce:
-      return
-        "Renders pages into images. Text search, forms and interactive content are lost in the copy."
-    case .rename: return "Copies are numbered in list order and keep their extensions."
-    case .gif: return "480 px wide at 12 fps. Choose a short segment."
-    case .pages: return "Enter page numbers in order, starting at 1. For example, 1-3,5."
-    case .merge: return "Combines PDFs in list order."
-    case .zip: return "Includes folder contents, including hidden files. Review before sharing."
-    case .inspect:
-      return "Reports allocated space, file count and largest files. Skips symbolic links."
-    default: return "Creates new copies. Originals stay where they are."
+      return batch
+        ? "The same area is covered in every image. Check each copy before sharing."
+        : "Check the copy before sharing."
+    case .reduce: return "The copy loses text search, links and forms."
+    case .zip: return "Hidden files inside folders are included."
+    default: return nil
     }
   }
 }
@@ -131,23 +140,20 @@ struct Engine {
   func run(_ recipe: Recipe, _ inputs: [URL]) async throws -> [URL] {
     var files = inputs
     guard !files.isEmpty else { throw Problem("Select at least one item.") }
-    for (idx, step) in recipe.steps.enumerated() {
+    for step in recipe.steps {
       try Task.checkCancellation()
       let action = step.action
       for f in files {
         try f.require()
         guard action.accepts(f) else {
-          throw Problem("\(action.rawValue) doesn’t support \(f.lastPathComponent).")
+          throw Problem("\(action.title) doesn’t support \(f.lastPathComponent).")
         }
         if f.folder && vault.store.under(f) {
           throw Problem("This folder contains Drop’s working files. Select a smaller folder.")
         }
       }
       let dir = try vault.newFolder()
-      let heading =
-        recipe.steps.count == 1
-        ? action.rawValue : "\(idx+1)/\(recipe.steps.count)  \(action.rawValue)"
-      report(heading)
+      report(action.title)
       switch action {
       case .zip, .organize, .inspect: files = [try await batch(action, files, dir)]
       case .merge: files = try pdf(step, files, dir)
@@ -155,7 +161,7 @@ struct Engine {
         var next = [URL]()
         for (i, f) in files.enumerated() {
           try Task.checkCancellation()
-          if files.count > 1 { report("\(heading)  ·  \(i+1) of \(files.count)") }
+          if files.count > 1 { report("\(action.title), \(i+1) of \(files.count)") }
           let out = try directory(dir.appendingPathComponent(String(i)))
           switch action.group {
           case "Images": next.append(try picture(step, f, out))
@@ -187,13 +193,13 @@ struct Engine {
       do {
         for f in files {
           try Task.checkCancellation()
-          report("Copying \(copies.count+1) of \(files.count)")
+          report("Saving \(copies.count+1) of \(files.count)")
           copies.append(try Export.copy(f, to: dest))
         }
       } catch {
         if !copies.isEmpty {
           throw Problem(
-            "\(copies.count) completed copies remain in \(dest.lastPathComponent). \(error.localizedDescription)"
+            "\(copies.count) copies were saved to \(dest.lastPathComponent). \(error.localizedDescription)"
           )
         }
         throw error
@@ -258,7 +264,7 @@ struct Engine {
         try measure(f)
       }
       lines.append(
-        "\(f.lastPathComponent) • \(count) files • \(size(total)) allocated\n"
+        "\(f.lastPathComponent)\n\(count) files, \(size(total)) on disk\n"
           + largest.map { "  \(size($0.1))  \($0.0)" }.joined(separator: "\n"))
     }
     let file = dir.appendingPathComponent("Storage.txt")
@@ -267,7 +273,7 @@ struct Engine {
   }
   func text(_ s: Step, _ f: URL, _ dir: URL) async throws -> URL {
     guard f.bytes <= 16_000_000, let input = try? String(contentsOf: f, encoding: .utf8) else {
-      throw Problem("Use a UTF-8 plain text file under 16 MB.")
+      throw Problem("Use a plain text file under 16 MB.")
     }
     var result = input
     switch s.action {
@@ -291,7 +297,8 @@ struct Engine {
       let target = Locale.Language(identifier: s.target)
       guard await LanguageAvailability().status(from: source, to: target) == .installed else {
         throw Problem(
-          "Language pair unavailable. Install both languages in macOS Translation settings.")
+          "This translation is unavailable. Download both languages in System Settings under Language & Region."
+        )
       }
       result = try await TranslationSession(installedSource: source, target: target).translate(
         input
@@ -301,7 +308,7 @@ struct Engine {
       try writeImage(qrImage(input), url)
       return url
     }
-    let out = dir.appendingPathComponent(f.stem + " • " + s.action.rawValue + ".txt")
+    let out = dir.appendingPathComponent(f.stem + " " + s.action.rawValue + ".txt")
     try result.write(to: out, atomically: true, encoding: .utf8)
     return out
   }

@@ -81,17 +81,6 @@ struct Artwork {
       CTLineDraw(line, c)
     }
   }
-  func shine(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ color: CGColor) {
-    local(x, y, scale: r) {
-      let p = CGMutablePath()
-      p.move(to: point(0, -1.15))
-      for end in [point(0.84, 0), point(0, 1.15), point(-0.84, 0), point(0, -1.15)] {
-        let a = p.currentPoint
-        p.addQuadCurve(to: end, control: point((a.x + end.x) * 0.15, (a.y + end.y) * 0.15))
-      }
-      fill(p, color)
-    }
-  }
   func bubble(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
     local(x, y, scale: r) {
       let p = CGPath(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2), transform: nil)
@@ -209,23 +198,7 @@ struct Artwork {
     cloud(579, 78, 1.15)
     cloud(633, 147, 0.62)
     cloud(-38, 238, 0.65)
-    for (x, y, r): (CGFloat, CGFloat, CGFloat) in [
-      (58, 145, 13), (84, 114, 5), (621, 219, 11), (602, 245, 4), (232, 291, 6), (437, 301, 9),
-      (262, 324, 3.5),
-    ] { bubble(x, y, r) }
-    shine(161, 61, 9, white)
-    shine(539, 96, 8, white)
-    shine(209, 46, 4, white)
-    shine(597, 176, 8, ink(0xFFBC46))
-    shine(99, 219, 6, ink(0xFFC850))
-    shine(319, 245, 5, white)
-    text("Install Drop", size: 40, weight: .heavy, baseline: 70, color: navy)
-    text(
-      "Drag the app into Applications.", size: 18, weight: .semibold, baseline: 103,
-      color: ink(0x39658B))
-    shine(209, 72, 9, ink(0xFFB32B))
-    shine(467, 43, 10, ink(0xFFB32B))
-    shine(483, 57, 5, white)
+    text("Drag Drop to Applications", size: 29, weight: .heavy, baseline: 86, color: navy)
     // Only the arrow is painted here. Finder supplies both working icons.
     let arrow = CGMutablePath()
     arrow.move(to: point(268, 207))
@@ -241,21 +214,12 @@ struct Artwork {
     wave(350, 7, 1.9, 0xADFFFF, 0x6DD9F4)
     friend(105, 350, 0.96, angle: 0.14)
     friend(567, 356, 0.79, pink: true, angle: -0.18)
-    bubble(36, 312, 8)
-    bubble(57, 281, 4.5)
-    bubble(640, 307, 14)
-    bubble(662, 269, 6)
-    shine(166, 313, 10, ink(0xFFBD30))
-    shine(515, 327, 8, white)
     wave(381, 10, 0.2, 0x72EBF6, 0x2AACEE)
     boat()
     wave(393, 8, 2.7, 0x42CBF3, 0x328AE9)
     for (x, y, r): (CGFloat, CGFloat, CGFloat) in [
       (42, 396, 5), (202, 374, 4), (286, 408, 6), (406, 390, 3), (478, 379, 5), (639, 410, 7),
     ] { bubble(x, y, r) }
-    shine(119, 406, 6, white)
-    shine(537, 394, 5, white)
-    shine(235, 398, 4, white)
   }
 }
 

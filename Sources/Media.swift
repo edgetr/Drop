@@ -26,10 +26,8 @@ func execute(_ binary: URL, _ args: [String], cwd: URL? = nil) async throws {
   }
   let message = String(decoding: await reader.value, as: UTF8.self)
   if p.terminationStatus != 0 {
-    throw Problem(
-      message.isEmpty
-        ? "Conversion failed. Check the input format and available space."
-        : String(message.suffix(460)))
+    NSLog("%@ failed: %@", binary.lastPathComponent, String(message.suffix(460)))
+    throw Problem("Couldn’t process this file. Check its format and your free disk space.")
   }
 }
 func recognize(_ url: URL, _ locale: String) async throws -> String {
@@ -41,9 +39,7 @@ func recognize(_ url: URL, _ locale: String) async throws -> String {
         requested.region == nil && $0.language.languageCode == requested.language.languageCode
       })
   else {
-    throw Problem(
-      "No installed speech model for " + locale + ". Installed locales: "
-        + installed.map(\.identifier).joined(separator: ", "))
+    throw Problem("Transcription in \(languageName(locale)) isn’t installed on this Mac.")
   }
   let module = SpeechTranscriber(locale: language, preset: .transcription)
   let analyzer = SpeechAnalyzer(modules: [module])
@@ -118,13 +114,13 @@ extension Engine {
       a += ["-c:a", ext == "webm" ? "libopus" : "aac"]
       if ext == "mov" || ext == "mp4" { a += ["-movflags", "+faststart"] }
     }
-    let suffix = [.video, .audio, .extract].contains(s.action) ? "" : " • " + s.action.rawValue
+    let suffix = [.video, .audio, .extract].contains(s.action) ? "" : " " + s.action.rawValue
     let out = dir.appendingPathComponent(file.stem + suffix + "." + ext)
     #if DEBUG
       let tool = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
     #else
       guard let tool = Bundle.main.url(forAuxiliaryExecutable: "ffmpeg") else {
-        throw Problem("The bundled media tool is missing. Restore Drop from its release ZIP.")
+        throw Problem("Part of Drop is missing. Download Drop again.")
       }
     #endif
     try await execute(tool, a + [out.path])
