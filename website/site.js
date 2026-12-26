@@ -1,6 +1,6 @@
 const dialog = document.querySelector("dialog");
 const steps = [
-  ["Bring up Drop", "Drag a video and shake the pointer side to side. Drop opens beside it."],
+  ["Bring up Drop", "Open Drop from Applications. To bring it back, click the stack in the menu bar or shake a file as you drag it."],
   ["Add the video", "Release the file over Drop. You can add more files from other folders."],
   ["Convert to MP4", "Click Convert to MP4. Drop selects the new copy and keeps your MOV unchanged."],
   ["Save the copy", "Drag the MP4 into a folder or click Save MP4 and choose where to save it."],

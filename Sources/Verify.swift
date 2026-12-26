@@ -97,6 +97,17 @@ extension App {
           && tracks.contains { $0.mediaType == .audio },
         "Quick MOV to MP4 with video and audio tracks")
       check(try Data(contentsOf: mov) == before, "MOV unchanged")
+      check(
+        m.shelfSelectionSummary == "1 selected" && m.inputs == [mp4],
+        "Conversion identifies the selected copy among originals")
+      let reopened = Model(m.vault)
+      check(
+        reopened.shelfSelectionSummary == "All 2 items" && reopened.inputs == [mov, mp4],
+        "Reopening identifies the whole shelf as the action target")
+      let details = reopened.chosen.map { $0.detail(storedInDrop: $0.url.under(reopened.vault.store)) }
+      check(
+        details == [size(mov.bytes), "\(size(mp4.bytes)) · In Drop"],
+        "Only the working copy has a Drop storage label after relaunch")
       try await snap("Converted")
       let copies = try directory(output.appendingPathComponent("Conversions"))
       m.run(Recipe(destination: copies))
@@ -212,6 +223,7 @@ extension App {
       m.selection = [m.shelf.entries[1].id]
       m.toggleHistory()
       m.query = "Shopping"
+      check(m.shelfSelectionSummary == nil, "History hides the shelf action target")
       m.selection = Set(m.visible.map(\.id))
       m.copySelection(board)
       check(m.notice?.history == true && m.notice?.text == "Copied", "History copy feedback")

@@ -17,17 +17,25 @@ struct Glyph: View {
 }
 struct DropPrompt: View {
   var body: some View {
-    VStack(spacing: 12) {
-      ZStack {
-        tile("play.fill", 15, Color(red: 0.49, green: 0.37, blue: 0.93), offset: 6)
-          .rotationEffect(.degrees(12)).offset(x: 16, y: -3)
-        tile("photo.fill", 24, Color(red: 0.08, green: 0.53, blue: 0.94), offset: 0)
-          .rotationEffect(.degrees(-10)).offset(x: -14, y: 3)
-      }.frame(width: 86, height: 58).accessibilityHidden(true)
-      VStack(spacing: 4) {
-        Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
-        Text("Click to browse or press ⌘V to paste").font(.callout).foregroundStyle(.secondary)
-      }
+    ViewThatFits(in: .vertical) {
+      VStack(spacing: 12) {
+        ZStack {
+          tile("play.fill", 15, Color(red: 0.49, green: 0.37, blue: 0.93), offset: 6)
+            .rotationEffect(.degrees(12)).offset(x: 16, y: -3)
+          tile("photo.fill", 24, Color(red: 0.08, green: 0.53, blue: 0.94), offset: 0)
+            .rotationEffect(.degrees(-10)).offset(x: -14, y: 3)
+        }.frame(width: 86, height: 50).accessibilityHidden(true)
+        instructions
+      }.padding(.vertical, 12)
+      instructions
+    }
+  }
+  private var instructions: some View {
+    VStack(spacing: 4) {
+      Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
+      Text("Click to browse or press ⌘V to paste").font(.callout).foregroundStyle(.secondary)
+      Text("Reopen Drop from \(Image(systemName: App.menuBarSymbol)) in the menu bar")
+        .font(.callout).foregroundStyle(.secondary)
     }
   }
   private func tile(_ symbol: String, _ size: CGFloat, _ color: Color, offset: CGFloat)
@@ -62,10 +70,8 @@ struct ShelfView: View {
           } else {
             savedStatus(notice)
           }
-        } else if !m.history && m.selection.isEmpty && m.shelf.entries.count > 1 {
-          Text("All \(m.shelf.entries.count) items").font(.caption).foregroundStyle(.secondary)
-        } else if m.selection.count > 1 && !m.history {
-          Text("\(m.selection.count) selected").font(.caption).foregroundStyle(.secondary)
+        } else if let summary = m.shelfSelectionSummary {
+          Text(summary).font(.caption).foregroundStyle(.secondary)
         }
         Spacer(minLength: 2)
         if !m.history && !m.shelf.entries.isEmpty {
@@ -73,6 +79,7 @@ struct ShelfView: View {
         }
         menu
         Glyph("xmark", "Hide Drop") { App.shared.hide() }
+          .help("Hide Drop. Click the stack in the menu bar to show it again.")
       }.padding(.horizontal, 13).frame(height: 46)
       if m.history && (m.state.capture || !m.state.history.isEmpty) {
         HStack {

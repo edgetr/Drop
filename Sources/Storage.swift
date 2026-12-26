@@ -43,11 +43,15 @@ struct Entry: Identifiable, Codable, Equatable {
   var label: String?
   var convertedFormat: String?
   var title: String { label ?? url.lastPathComponent }
-  var detail: String {
+  func detail(storedInDrop: Bool) -> String {
     guard url.present else { return "File missing" }
-    if payload == .link { return "Web link" }
-    if payload == .text { return "Text" }
-    return url.folder ? "Folder" : size(url.bytes)
+    let description: String
+    switch payload {
+    case .link: description = "Web link"
+    case .text: description = "Text"
+    default: description = url.folder ? "Folder" : size(url.bytes)
+    }
+    return storedInDrop ? "\(description) · In Drop" : description
   }
 }
 struct Shelf: Identifiable, Codable, Equatable {
