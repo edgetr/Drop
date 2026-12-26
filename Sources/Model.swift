@@ -10,7 +10,16 @@ final class Model: ObservableObject {
   @Published var state: State
   @Published var history = false
   @Published var query = ""
-  @Published var selection = Set<UUID>()
+  // Clearing a shelf selection changes the action target to every file. Keep it
+  // independent of searches, selection and deletion in clipboard history.
+  @Published private var shelfSelection = Set<UUID>()
+  @Published private var historySelection = Set<UUID>()
+  var selection: Set<UUID> {
+    get { history ? historySelection : shelfSelection }
+    set {
+      if history { historySelection = newValue } else { shelfSelection = newValue }
+    }
+  }
   @Published var pane: Pane? {
     // An open sheet shows its own error, so closing it also dismisses that error.
     didSet { if oldValue != nil && pane == nil { message = nil } }
@@ -20,6 +29,7 @@ final class Model: ObservableObject {
   struct Notice {
     let text: String
     let copies: [URL]
+    let history: Bool
   }
   @Published var notice: Notice?
   @Published var busy = ""
@@ -76,7 +86,7 @@ final class Model: ObservableObject {
     }
   }
   func toast(_ text: String, copies: [URL] = []) {
-    notice = Notice(text: text, copies: copies)
+    notice = Notice(text: text, copies: copies, history: history)
     toastWork?.cancel()
     let work = DispatchWorkItem { [weak self] in self?.notice = nil }
     toastWork = work
@@ -136,11 +146,12 @@ final class Model: ObservableObject {
   }
   func reorder(_ ids: Set<UUID>, to row: Int) {
     guard !history else { return }
-    undoShelf = shelf
     var entries = shelf.entries
     entries.move(
       fromOffsets: IndexSet(entries.indices.filter { ids.contains(entries[$0].id) }),
       toOffset: min(entries.count, max(0, row)))
+    guard entries != shelf.entries else { return }
+    undoShelf = shelf
     shelf.entries = entries
     save()
   }
@@ -179,7 +190,16 @@ final class Model: ObservableObject {
       $0.date < Date().addingTimeInterval(-86400 * Double(state.retention))
     }
     state.history = Array(state.history.prefix(200))
-    if state.history.count != before { save() }
+    if state.history.count != before {
+      historySelection.formIntersection(state.history.map(\.id))
+      save()
+    }
+  }
+  func clearHistory() {
+    state.history = []
+    historySelection = []
+    query = ""
+    save()
   }
   func monitor(_ board: NSPasteboard, source: String) {
     guard state.capture, !state.paused else { return }
@@ -202,7 +222,7 @@ final class Model: ObservableObject {
   }
   func toggleHistory() {
     history.toggle()
-    selection = []
+    historySelection = []
     query = ""
     trimHistory()
   }

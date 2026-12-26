@@ -56,7 +56,7 @@ struct ShelfView: View {
             .accessibilityHidden(true)
         }
         Text(m.history ? "Clipboard history" : "Drop").font(.system(size: 15, weight: .semibold))
-        if let notice = m.notice, !m.history {
+        if let notice = m.notice, notice.history == m.history {
           if notice.copies.isEmpty {
             Text(notice.text).foregroundStyle(.secondary).font(.caption).lineLimit(1)
           } else {
@@ -74,17 +74,21 @@ struct ShelfView: View {
         menu
         Glyph("xmark", "Hide Drop") { App.shared.hide() }
       }.padding(.horizontal, 13).frame(height: 46)
-      if m.history && m.state.capture {
+      if m.history && (m.state.capture || !m.state.history.isEmpty) {
         HStack {
           TextField("Search clipboard history", text: $m.query).textFieldStyle(.roundedBorder)
-            .focused($search).onChange(of: m.query) { m.selection = [] }
-          Button {
-            m.state.paused.toggle()
-            m.change = -1
-            m.save()
-          } label: {
-            Text(m.state.paused ? "Resume" : "Pause").frame(width: 56)
-          }.tint(.primary)
+            .focused($search).onChange(of: m.query) {
+              if m.history { m.selection = [] }
+            }
+          if m.state.capture {
+            Button {
+              m.state.paused.toggle()
+              m.change = -1
+              m.save()
+            } label: {
+              Text(m.state.paused ? "Resume" : "Pause").frame(width: 56)
+            }.tint(.primary)
+          }
         }.padding([.horizontal, .bottom], 10).onAppear { search = true }
       }
       ZStack {
@@ -95,7 +99,7 @@ struct ShelfView: View {
           if m.history {
             VStack(spacing: 12) {
               Text(
-                m.state.capture
+                m.state.capture || !m.state.history.isEmpty
                   ? (m.query.isEmpty ? "No recent copies" : "No matches")
                   : "Clipboard history is off"
               ).foregroundStyle(.secondary)
@@ -351,7 +355,7 @@ struct PreviewSheet: View {
             maxWidth: .infinity, maxHeight: .infinity)
         }
       } else {
-        Button("Close") { m.pane = nil }
+        Button("Close") { m.pane = nil }.keyboardShortcut(.cancelAction)
       }
       SheetError(m: m)
     }.padding().frame(width: 620, height: 500)

@@ -10,6 +10,7 @@ func languageName(_ code: String) -> String {
 struct Editor: View {
   @ObservedObject var m: Model
   @State var naming = false
+  @FocusState private var nameFocused: Bool
   @State private var height: CGFloat = 0
   var body: some View {
     let steps = m.draft.steps
@@ -82,28 +83,38 @@ struct Editor: View {
         if naming {
           OptionRow("Workflow name") {
             TextField("Workflow name", text: $m.draft.name).textFieldStyle(.roundedBorder)
+              .focused($nameFocused)
+              .task {
+                // Wait for the new field to join the sheet's responder chain.
+                await Task.yield()
+                nameFocused = true
+              }
           }
         }
       }
       SheetError(m: m)
       HStack {
-        Button("Cancel") { m.pane = nil }.keyboardShortcut(.cancelAction)
+        Button("Cancel") {
+          if naming { naming = false } else { m.pane = nil }
+        }.keyboardShortcut(.cancelAction)
         Spacer()
-        Button(naming ? "Save workflow" : "Save workflow…") {
-          if naming {
-            m.saveDraft()
-          } else {
+        if naming {
+          Button("Save workflow") { m.saveDraft() }
+            .keyboardShortcut(.defaultAction)
+            .disabled(
+              steps.isEmpty || m.draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .buttonStyle(.borderedProminent).tint(ocean)
+        } else {
+          Button("Save workflow…") {
             if m.draft.name == "New workflow" {
               m.draft.name = steps.map { $0.action.title }.joined(separator: ", ")
             }
             naming = true
-          }
-        }.disabled(
-          steps.isEmpty
-            || (naming && m.draft.name.trimmingCharacters(in: .whitespaces).isEmpty))
-        Button(steps.count == 1 ? steps[0].action.title : "Run workflow") { m.run(m.draft) }
-          .keyboardShortcut(.defaultAction).disabled(steps.isEmpty || m.inputs.isEmpty)
-          .buttonStyle(.borderedProminent).tint(ocean)
+          }.disabled(steps.isEmpty)
+          Button(steps.count == 1 ? steps[0].action.title : "Run workflow") { m.run(m.draft) }
+            .keyboardShortcut(.defaultAction).disabled(steps.isEmpty || m.inputs.isEmpty)
+            .buttonStyle(.borderedProminent).tint(ocean)
+        }
       }
     }.padding(20).frame(width: 466).tint(.primary)
   }
