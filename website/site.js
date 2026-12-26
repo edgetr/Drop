@@ -1,9 +1,9 @@
 const dialog = document.querySelector("dialog");
 const steps = [
-  ["Shake while dragging", "Start dragging a photo or video, then shake the pointer. Drop appears beside it."],
-  ["Drop the file", "Let go over the Drop window. You can add more files from other folders."],
-  ["Convert it", "Click Convert to MP4. The copy appears below your original."],
-  ["Drag the copy out", "Drag it into a folder, an email or a chat, or click Save MP4."],
+  ["Bring up Drop", "Drag a video and shake the pointer side to side. Drop opens beside it."],
+  ["Add the video", "Release the file over Drop. You can add more files from other folders."],
+  ["Convert to MP4", "Click Convert to MP4. Drop selects the new copy and keeps your MOV unchanged."],
+  ["Save the copy", "Drag the MP4 into a folder or click Save MP4 and choose where to save it."],
 ];
 // Let the longest step size the walkthrough, even after text reflows.
 const explanation = dialog.querySelector(".explain");
@@ -27,9 +27,11 @@ function display(index) {
   });
   dialog.setAttribute("aria-labelledby", "demo-title-" + index);
   dialog.querySelector(".sample span").textContent = index === 3 ? "Sunset.mp4" : "Sunset.mov";
-  dialog.querySelector(".convert").textContent = index === 2 ? "Save MP4…" : "Convert to MP4";
+  dialog.querySelector(".convert").textContent = index >= 2 ? "Save MP4…" : "Convert to MP4";
   dialog.querySelector(".controls span").textContent = index + 1 + " of " + steps.length;
-  dialog.querySelector(".back").disabled = index === 0;
+  const back = dialog.querySelector(".back");
+  if (index === 0 && document.activeElement === back) dialog.querySelector(".next").focus();
+  back.disabled = index === 0;
   dialog.querySelector(".next").textContent = index === steps.length - 1 ? "Done" : "Next";
 }
 function next() {
@@ -56,21 +58,28 @@ dialog.addEventListener("keydown", (event) => {
   if (event.key === "ArrowRight" && step < steps.length - 1) next();
   if (event.key === "ArrowLeft" && step > 0) display(step - 1);
 });
-const features = document.querySelectorAll(".options details");
+const features = [...document.querySelectorAll(".options details")];
 const illustrations = document.querySelectorAll(".art");
-features.forEach((item, index) => {
-  item.addEventListener("toggle", () => {
-    if (!item.open) return;
-    illustrations.forEach((art, i) => (art.hidden = i !== index));
-    if (location.hash !== "#" + item.id && (index > 0 || location.hash))
-      history.replaceState(null, "", "#" + item.id);
-  });
-});
-// Keep the open feature in the address so it can be shared and survives a refresh.
-function openLinked() {
-  const linked = [...features].find((item) => "#" + item.id === location.hash);
-  if (linked) linked.open = true;
+// A switch can fire two toggle events. Read the final group state on either one.
+function syncFeature() {
+  const index = features.findIndex((item) => item.open);
+  illustrations.forEach((art, i) => (art.hidden = i !== Math.max(0, index)));
+  const hash = index === -1 ? "#features" : "#" + features[index].id;
+  if (index === 0 && (!location.hash || location.hash === "#top")) return;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
 }
+function openLinked() {
+  const linked = features.find((item) => "#" + item.id === location.hash);
+  if (linked) {
+    linked.open = true;
+    // Expanding a row changes the position of the fragment target.
+    linked.scrollIntoView({ behavior: "instant" });
+  } else if (location.hash === "#features") {
+    features.forEach((item) => (item.open = false));
+    document.getElementById("features").scrollIntoView({ behavior: "instant" });
+  }
+}
+features.forEach((item) => item.addEventListener("toggle", syncFeature));
 openLinked();
 addEventListener("hashchange", openLinked);
 
