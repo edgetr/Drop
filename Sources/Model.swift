@@ -1,3 +1,4 @@
+import Accessibility
 import AppIntents
 import SwiftUI
 
@@ -94,6 +95,7 @@ final class Model: ObservableObject {
   }
   func toast(_ text: String, copies: [URL] = []) {
     notice = Notice(text: text, copies: copies, history: history)
+    AccessibilityNotification.Announcement(text).post()
     toastWork?.cancel()
     let work = DispatchWorkItem { [weak self] in self?.notice = nil }
     toastWork = work

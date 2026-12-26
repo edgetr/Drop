@@ -189,6 +189,25 @@ extension App {
       check(m.receive(board) && m.inputs == inputs, "Multi-file pasteboard intake")
       m.selection = []
       try await snap("Shelf")
+      check(panel.firstResponder is ShelfTable, "Focus the shelf after adding files")
+      if let table = panel.firstResponder as? ShelfTable {
+        func down(_ flags: NSEvent.ModifierFlags) {
+          let key = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags.union(.function),
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+            context: nil, characters: "\u{f701}", charactersIgnoringModifiers: "\u{f701}",
+            isARepeat: false, keyCode: 125)!
+          table.keyDown(with: key)
+        }
+        down([])
+        down(.shift)
+        check(m.inputs == [img, pdf], "Select a range without dragging")
+        m.copySelection(board)
+        let copied = board.readObjects(forClasses: [NSURL.self]) as? [URL]
+        check(copied == [img, pdf], "Copy only the keyboard selection")
+        m.selection = []
+        m.notice = nil
+      }
       panel.appearance = NSAppearance(named: .darkAqua)
       try await snap("Dark")
       panel.appearance = NSAppearance(named: .aqua)

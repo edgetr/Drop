@@ -40,7 +40,13 @@ struct Shake {
   }
 }
 class Floating: NSPanel {
+  weak var table: ShelfTable?
   override var canBecomeKey: Bool { true }
+
+  func focusItems() {
+    guard let table, table.window === self, attachedSheet == nil else { return }
+    makeFirstResponder(table)
+  }
 }
 final class App: NSObject, NSApplicationDelegate {
   static var shared: App!
@@ -137,18 +143,38 @@ final class App: NSObject, NSApplicationDelegate {
     }
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self, event.window === self.panel, self.model.pane == nil,
-        !(self.panel.firstResponder is NSTextView)
+        self.panel.attachedSheet == nil
       else { return event }
-      if event.keyCode == 53 {
-        self.panel.orderOut(nil)
+      let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+      if let editor = self.panel.firstResponder as? NSTextView, editor.hasMarkedText() {
+        return event
+      }
+      if modifiers.isEmpty, self.model.history, self.panel.firstResponder is NSTextView,
+        event.keyCode == kVK_DownArrow || event.keyCode == kVK_Return,
+        let first = self.model.visible.first
+      {
+        self.model.selection = [first.id]
+        self.panel.focusItems()
         return nil
       }
-      if event.keyCode == 49 {
-        self.model.quickLook()
+      if modifiers.isEmpty, event.keyCode == kVK_Escape {
+        if self.model.history && !self.model.query.isEmpty {
+          self.model.query = ""
+        } else {
+          self.hide()
+        }
         return nil
       }
-      if event.keyCode == 51 {
-        self.model.remove(self.model.selection)
+      // A nonactivating panel may receive keys without its app menu being active.
+      // Keep text editing and control activation with the actual first responder.
+      if modifiers == .command, event.charactersIgnoringModifiers == "," {
+        self.settings()
+        return nil
+      }
+      if modifiers == .command, event.charactersIgnoringModifiers == "z",
+        !(self.panel.firstResponder is NSTextView), self.model.undoShelf != nil
+      {
+        self.model.undo()
         return nil
       }
       return event
@@ -285,6 +311,7 @@ final class App: NSObject, NSApplicationDelegate {
     } else {
       NSApp.activate(ignoringOtherApps: true)
       panel.makeKeyAndOrderFront(nil)
+      if !history && panel.firstResponder === panel { panel.focusItems() }
     }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
