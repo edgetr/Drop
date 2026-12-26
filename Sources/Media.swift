@@ -12,18 +12,18 @@ func execute(_ binary: URL, _ args: [String], cwd: URL? = nil) async throws {
   p.standardInput = FileHandle.nullDevice
   p.standardOutput = FileHandle.nullDevice
   p.standardError = pipe
+  let (exit, exited) = AsyncStream.makeStream(of: Void.self)
+  p.terminationHandler = { _ in exited.finish() }
   try p.run()
   let reader = Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }
-  while p.isRunning {
-    if Task.isCancelled {
-      p.terminate()
-      for _ in 0..<20 where p.isRunning { usleep(25000) }
-      if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-      p.waitUntilExit()
-      throw CancellationError()
-    }
-    try? await Task.sleep(nanoseconds: 80_000_000)
+  await withTaskCancellationHandler {
+    for await _ in exit {}
+  } onCancel: {
+    // Unfinished output stays in Drop's own storage, where it is deleted.
+    if p.isRunning { kill(p.processIdentifier, SIGKILL) }
   }
+  p.waitUntilExit()
+  try Task.checkCancellation()
   let message = String(decoding: await reader.value, as: UTF8.self)
   if p.terminationStatus != 0 {
     NSLog("%@ failed: %@", binary.lastPathComponent, String(message.suffix(460)))

@@ -55,6 +55,7 @@ struct ShelfView: View {
   @Environment(\.accessibilityReduceMotion) var reduce
   @FocusState var search: Bool
   var body: some View {
+    let options = m.history ? [] : Conversion.options(for: m.inputs)
     VStack(spacing: 0) {
       HStack(spacing: 10) {
         if m.history {
@@ -77,7 +78,7 @@ struct ShelfView: View {
         if !m.history && !m.shelf.entries.isEmpty {
           Glyph("plus", "Add files") { m.browse() }
         }
-        menu
+        menu(options)
         Glyph("xmark", "Hide Drop") { App.shared.hide() }
           .help("Hide Drop. Click the stack in the menu bar to show it again.")
       }.padding(.horizontal, 13).frame(height: 46)
@@ -129,7 +130,7 @@ struct ShelfView: View {
         }
       }
       .padding(.horizontal, 10)
-      footer.padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
+      footer(options).padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
     }.padding(.bottom, 10).background(.ultraThinMaterial).tint(ocean)
       .onChange(of: m.shelf.entries.count) { App.shared.fitContent() }
       .onChange(of: m.history) { App.shared.fitContent() }
@@ -183,7 +184,7 @@ struct ShelfView: View {
     m.pickFolder(saving: files) { url in m.run(Recipe(destination: url), sources: files) }
   }
 
-  @ViewBuilder private var footer: some View {
+  @ViewBuilder private func footer(_ options: [Conversion]) -> some View {
     if !m.busy.isEmpty {
       HStack {
         ProgressView().controlSize(.small)
@@ -200,15 +201,13 @@ struct ShelfView: View {
         }.disabled(m.picked.isEmpty)
       }
     } else if !m.shelf.entries.isEmpty {
-      controls
+      controls(options)
     }
   }
 
-  @ViewBuilder private var controls: some View {
-    let inputs = m.inputs
-    let options = Conversion.options(for: inputs)
+  @ViewBuilder private func controls(_ options: [Conversion]) -> some View {
     HStack {
-      if let option = options.first, options.count == 1, option.files.count == inputs.count,
+      if let option = options.first, options.count == 1, option.files.count == m.inputs.count,
         let format = option.formats.first
       {
         if let saved = m.chosen.first?.convertedFormat,
@@ -273,7 +272,7 @@ struct ShelfView: View {
     }
   }
 
-  var menu: some View {
+  private func menu(_ options: [Conversion]) -> some View {
     Menu {
       if !m.history {
         Button("Add files…") { m.browse() }.keyboardShortcut("o")
@@ -281,7 +280,7 @@ struct ShelfView: View {
         Button("Clipboard history") { m.toggleHistory() }
         if !m.shelf.entries.isEmpty {
           Divider()
-          if !Conversion.options(for: m.inputs).isEmpty {
+          if !options.isEmpty {
             Menu("Actions") { tools }.disabled(m.task != nil)
           }
           Menu("Workflows") {

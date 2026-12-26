@@ -139,10 +139,22 @@ struct Options: View {
   @Binding var step: Step
   var url: URL?
   var batch = false
-  @State var preview: CGImage?
-  @State var estimate = ""
-  @State var unavailable = false
-  @State var seconds = 0.0
+  /// What was read from one file. It shows only while that file is still the input.
+  private struct Loaded {
+    var url: URL?
+    var source: CGImage?
+    var version: String?
+    var preview: CGImage?
+    var estimate = ""
+    var unavailable = false
+    var seconds = 0.0
+  }
+  private struct Request: Equatable {
+    var step: Step
+    var url: URL?
+  }
+  @State private var loaded = Loaded()
+  private var file: Loaded { loaded.url == url ? loaded : Loaded(url: url) }
   @State var languages = [String]()
   private var previews: Bool {
     guard let url else { return false }
@@ -153,8 +165,8 @@ struct Options: View {
     VStack(alignment: .leading, spacing: 10) {
       if previews {
         ZStack {
-          if let preview { picture(preview) }
-          if unavailable { Text("Preview unavailable").foregroundStyle(.secondary) }
+          if let preview = file.preview { picture(preview) }
+          if file.unavailable { Text("Preview unavailable").foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity).frame(height: 174)
       }
       controls
@@ -163,7 +175,7 @@ struct Options: View {
       }
     }.textFieldStyle(.roundedBorder)
       .task(id: step.action) { await loadLanguages() }
-      .task(id: step) { await loadPreview() }
+      .task(id: Request(step: step, url: url)) { await loadPreview() }
   }
   private func picture(_ preview: CGImage) -> some View {
     let aspect = CGFloat(preview.width) / CGFloat(preview.height)
@@ -214,15 +226,16 @@ struct Options: View {
         Text("\(Int(step.quality*100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
       }
       if step.action == .compress && url != nil {
-        OptionRow(batch ? "First image" : "File size") { Text(estimate).monospacedDigit() }
+        OptionRow(batch ? "First image" : "File size") { Text(file.estimate).monospacedDigit() }
       }
     case .trim, .gif:
       OptionRow("Start (s)") {
         TextField("Start", value: $step.start, format: .number).frame(width: 70)
         if url != nil {
-          Slider(value: $step.start, in: 0...max(seconds, 0.01)).tint(ocean).disabled(seconds == 0)
+          Slider(value: $step.start, in: 0...max(file.seconds, 0.01)).tint(ocean)
+            .disabled(file.seconds == 0)
             .accessibilityLabel("Start")
-          Text("\(seconds, format: .number.precision(.fractionLength(2))) s").monospacedDigit()
+          Text("\(file.seconds, format: .number.precision(.fractionLength(2))) s").monospacedDigit()
             .help("Length of the original")
         }
       }
@@ -283,14 +296,23 @@ struct Options: View {
   }
   private func loadPreview() async {
     let s = step
+    if loaded.url != url { loaded = Loaded(url: url) }
     guard let url else { return }
     if s.action.group == "Images" {
       try? await Task.sleep(nanoseconds: 90_000_000)
       guard !Task.isCancelled else { return }
+      let version = url.version
+      if loaded.source == nil || version == nil || loaded.version != version {
+        let decoded = await Task.detached(priority: .userInitiated) {
+          try? sourceImage(url, maxEdge: 760)
+        }.value
+        guard loaded.url == url else { return }
+        loaded.source = decoded
+        loaded.version = version
+      }
+      let source = loaded.source
       let result = await Task.detached(priority: .userInitiated) { () -> (CGImage?, String) in
-        guard let image = try? sourceImage(url, maxEdge: 760) else {
-          return (nil, "")
-        }
+        guard let image = source else { return (nil, "") }
         if [.frame, .backdrop].contains(s.action) { return (try? decorated(image, s), "") }
         if s.action == .compress,
           let data = NSBitmapImageRep(cgImage: image).representation(
@@ -312,15 +334,17 @@ struct Options: View {
         }
         return (image, "")
       }.value
-      if !Task.isCancelled {
-        preview = result.0
-        unavailable = result.0 == nil
-        estimate = result.1
+      if !Task.isCancelled && loaded.url == url {
+        loaded.preview = result.0
+        loaded.unavailable = result.0 == nil
+        loaded.estimate = result.1
       }
     } else if [.trim, .gif].contains(s.action) {
       let asset = AVURLAsset(url: url)
-      if seconds == 0, let t = try? await asset.load(.duration).seconds, t.isFinite {
-        seconds = t
+      if loaded.seconds == 0, let t = try? await asset.load(.duration).seconds, t.isFinite,
+        loaded.url == url
+      {
+        loaded.seconds = t
       }
       try? await Task.sleep(nanoseconds: 120_000_000)
       if !Task.isCancelled && Action.video.accepts(url) && s.start.isFinite {
@@ -331,9 +355,9 @@ struct Options: View {
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.1, preferredTimescale: 600)
         let frame = try? await generator.image(
           at: CMTime(seconds: s.start, preferredTimescale: 600))
-        if !Task.isCancelled {
-          preview = frame?.image
-          unavailable = frame == nil
+        if !Task.isCancelled && loaded.url == url {
+          loaded.preview = frame?.image
+          loaded.unavailable = frame == nil
         }
       }
     }

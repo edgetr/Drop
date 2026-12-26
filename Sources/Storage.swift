@@ -11,9 +11,19 @@ extension URL {
   var stem: String { deletingPathExtension().lastPathComponent }
   var folder: Bool { (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
   var bytes: Int64 { Int64((try? resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-  var kind: UTType { folder ? .folder : UTType(filenameExtension: ext) ?? .data }
+  var kind: UTType { FileKind(self).type }
   var shortPath: String { (path as NSString).abbreviatingWithTildeInPath }
   var present: Bool { fm.fileExists(atPath: path) }
+  /// Identifies the current contents, so a kept image is dropped once its file is edited.
+  var version: String? {
+    var url = self
+    url.removeAllCachedResourceValues()
+    guard
+      let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+      let date = v.contentModificationDate
+    else { return nil }
+    return "\(date.timeIntervalSinceReferenceDate) \(v.fileSize ?? 0) \(path)"
+  }
   func under(_ parent: URL) -> Bool {
     let p = parent.resolvingSymlinksInPath().standardizedFileURL.path
     let s = resolvingSymlinksInPath().standardizedFileURL.path
@@ -24,6 +34,16 @@ extension URL {
       throw Problem("Can’t read \(lastPathComponent). Check its location and permissions.")
     }
   }
+}
+/// What decides which actions a file supports. Check each distinct kind once instead of every file.
+struct FileKind: Hashable {
+  let ext: String
+  let folder: Bool
+  init(_ url: URL) {
+    ext = url.ext
+    folder = url.folder
+  }
+  var type: UTType { folder ? .folder : UTType(filenameExtension: ext) ?? .data }
 }
 func size(_ bytes: Int64) -> String {
   ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -53,6 +73,21 @@ struct Entry: Identifiable, Codable, Equatable {
     }
     return storedInDrop ? "\(description) · In Drop" : description
   }
+  func matches(_ query: String) -> Bool {
+    if title.localizedCaseInsensitiveContains(query) { return true }
+    guard payload == .text || payload == .link else { return false }
+    // A label holds the first 120 characters with newlines shown as spaces. A shorter one is the
+    // whole text, so only a search for a newline still needs the file.
+    if let label, label.unicodeScalars.count < Self.labelLength,
+      query.rangeOfCharacter(from: .newlines) == nil
+    {
+      return false
+    }
+    return
+      (try? String(contentsOf: url, encoding: .utf8).localizedCaseInsensitiveContains(query))
+      ?? false
+  }
+  static let labelLength = 120
 }
 struct Shelf: Identifiable, Codable, Equatable {
   var id = UUID()
@@ -94,15 +129,16 @@ struct Vault {
   }
   func prune(keeping entries: [Entry]) {
     // Delete only direct, UUID-named workspaces we own, after persisting the index.
+    let owned = ((try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? [])
+      .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+    guard !owned.isEmpty else { return }
+    let root = store.standardizedFileURL.pathComponents
     let paths = Set(
       entries.compactMap { item -> String? in
         let parts = item.url.standardizedFileURL.pathComponents
-        let root = store.standardizedFileURL.pathComponents
         return parts.starts(with: root) && parts.count > root.count ? parts[root.count] : nil
       })
-    for dir in (try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)) ?? [] {
-      guard UUID(uuidString: dir.lastPathComponent) != nil, !paths.contains(dir.lastPathComponent)
-      else { continue }
+    for dir in owned where !paths.contains(dir.lastPathComponent) {
       try? fm.removeItem(at: dir)
     }
   }
@@ -116,17 +152,43 @@ struct Vault {
       ].contains { type.rawValue.lowercased().contains($0) }
     }
   }
-  func ingest(_ board: NSPasteboard, automatic: Bool = false) throws -> [Entry] {
+  /// One pasteboard item, read but not stored yet.
+  enum Clip {
+    case file(URL), text(String), image(NSBitmapImageRep), png(Data)
+    var encoded: Clip? {
+      guard case .image(let rep) = self else { return self }
+      return rep.representation(using: .png, properties: [:]).map { .png($0) }
+    }
+  }
+  func ingest(_ board: NSPasteboard) throws -> [Entry] {
+    try add(read(board).compactMap(\.encoded))
+  }
+  func add(_ clips: [Clip]) throws -> [Entry] {
+    try clips.compactMap { clip in
+      switch clip {
+      case .file(let url): return Entry(url: url)
+      case .png(let data): return try create(data, name: "Snapshot.png", payload: .image)
+      case .image: return nil
+      case .text(let value):
+        let link =
+          (value.hasPrefix("https://") || value.hasPrefix("http://"))
+          && !value.contains(where: { $0.isWhitespace })
+        return try create(
+          Data(value.utf8), name: link ? "Link.txt" : "Note.txt", payload: link ? .link : .text,
+          label: String(value.prefix(Entry.labelLength)).replacingOccurrences(of: "\n", with: " "))
+      }
+    }
+  }
+  func read(_ board: NSPasteboard, automatic: Bool = false) -> [Clip] {
     if automatic && Self.sensitive(board) { return [] }
-    var added = [Entry]()
+    var clips = [Clip]()
     for item in board.pasteboardItems ?? [] {
       if let path = item.string(forType: .fileURL), let url = URL(string: path), url.isFileURL {
-        added.append(Entry(url: url))
+        clips.append(.file(url))
       } else if let raw = item.data(forType: .png) ?? item.data(forType: .tiff),
-        let rep = NSBitmapImageRep(data: raw),
-        let data = rep.representation(using: .png, properties: [:])
+        let rep = NSBitmapImageRep(data: raw)
       {
-        added.append(try create(data, name: "Snapshot.png", payload: .image))
+        clips.append(.image(rep))
       } else if let value = item.string(forType: .URL) ?? item.string(forType: .string),
         !value.isEmpty
       {
@@ -138,16 +200,10 @@ struct Vault {
         {
           return []
         }
-        let link =
-          (value.hasPrefix("https://") || value.hasPrefix("http://"))
-          && !value.contains(where: { $0.isWhitespace })
-        added.append(
-          try create(
-            Data(value.utf8), name: link ? "Link.txt" : "Note.txt", payload: link ? .link : .text,
-            label: String(value.prefix(120)).replacingOccurrences(of: "\n", with: " ")))
+        clips.append(.text(value))
       }
     }
-    return added
+    return clips
   }
 }
 

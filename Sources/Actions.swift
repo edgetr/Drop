@@ -53,15 +53,16 @@ enum Action: String, CaseIterable, Codable, Identifiable {
     default: return []
     }
   }
-  func accepts(_ url: URL) -> Bool {
-    let type = url.kind
-    let movie = type.conforms(to: .movie) || ["mkv", "webm", "avi", "m4v"].contains(url.ext)
-    let sound = type.conforms(to: .audio) || ["flac", "ogg", "opus"].contains(url.ext)
+  func accepts(_ url: URL) -> Bool { accepts(FileKind(url)) }
+  func accepts(_ kind: FileKind) -> Bool {
+    let type = kind.type
+    let movie = type.conforms(to: .movie) || ["mkv", "webm", "avi", "m4v"].contains(kind.ext)
+    let sound = type.conforms(to: .audio) || ["flac", "ogg", "opus"].contains(kind.ext)
     switch group {
     case "Images": return type.conforms(to: .image)
-    case "PDF": return url.ext == "pdf"
+    case "PDF": return kind.ext == "pdf"
     case "Text":
-      return type.conforms(to: .plainText) || ["md", "json", "csv", "log", "txt"].contains(url.ext)
+      return type.conforms(to: .plainText) || ["md", "json", "csv", "log", "txt"].contains(kind.ext)
     case "Media":
       switch self {
       case .trim, .normalize: return sound || movie

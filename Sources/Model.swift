@@ -9,7 +9,9 @@ final class Model: ObservableObject {
   let vault: Vault
   @Published var state: State
   @Published var history = false
-  @Published var query = ""
+  @Published var query = "" { didSet { matches = nil } }
+  // Each redraw reads the results several times, and a search can open every saved text.
+  private var matches: (query: String, history: [Entry], entries: [Entry])?
   // Clearing a shelf selection changes the action target to every file. Keep it
   // independent of searches, selection and deletion in clipboard history.
   @Published private var shelfSelection = Set<UUID>()
@@ -38,6 +40,7 @@ final class Model: ObservableObject {
   let download = Download()
   var task: Task<Void, Never>?
   var change = -1
+  var capturing: Task<Void, Never>?
   var errorLoading = false
   var refreshKeys: () -> Void = {}
   var reveal: (Bool) -> Void = { _ in }
@@ -68,13 +71,12 @@ final class Model: ObservableObject {
   var visible: [Entry] {
     if !history { return shelf.entries }
     if query.isEmpty { return state.history }
-    return state.history.filter { entry in
-      if entry.title.localizedCaseInsensitiveContains(query) { return true }
-      guard entry.payload == .text || entry.payload == .link else { return false }
-      return
-        (try? String(contentsOf: entry.url, encoding: .utf8).localizedCaseInsensitiveContains(query))
-        ?? false
+    if let matches, matches.query == query, matches.history == state.history {
+      return matches.entries
     }
+    let entries = state.history.filter { $0.matches(query) }
+    matches = (query, state.history, entries)
+    return entries
   }
   var picked: [Entry] { visible.filter { selection.contains($0.id) } }
   var shelfSelectionSummary: String? {
@@ -85,8 +87,9 @@ final class Model: ObservableObject {
   var inputs: [URL] { chosen.map(\.url) }
   var actions: [Action] {
     let files = inputs
+    let kinds = Set(files.map(FileKind.init))
     return Action.allCases.filter { op in
-      !files.isEmpty && (op != .merge || files.count > 1) && files.allSatisfy(op.accepts)
+      !files.isEmpty && (op != .merge || files.count > 1) && kinds.allSatisfy(op.accepts)
     }
   }
   func toast(_ text: String, copies: [URL] = []) {
@@ -200,13 +203,14 @@ final class Model: ObservableObject {
     }
   }
   func clearHistory() {
+    capturing?.cancel()
     state.history = []
     historySelection = []
     query = ""
     save()
   }
   func monitor(_ board: NSPasteboard, source: String) {
-    guard state.capture, !state.paused else { return }
+    guard state.capture, !state.paused, capturing == nil else { return }
     let count = board.changeCount
     guard change != count else { return }
     defer { change = count }
@@ -215,8 +219,23 @@ final class Model: ObservableObject {
     }.filter { !$0.isEmpty }
     guard change >= 0, !excludes.contains(where: { source.localizedCaseInsensitiveContains($0) })
     else { return }
+    let clips = vault.read(board, automatic: true)
+    guard clips.contains(where: { if case .image = $0 { true } else { false } }) else {
+      record(clips)
+      return
+    }
+    // Encoding a large screenshot or photo would freeze the window.
+    capturing = Task { @MainActor [self] in
+      let encoded = await Task.detached(priority: .userInitiated) {
+        clips.compactMap(\.encoded)
+      }.value
+      capturing = nil
+      if !Task.isCancelled && state.capture { record(encoded) }
+    }
+  }
+  private func record(_ clips: [Vault.Clip]) {
     do {
-      let items = try vault.ingest(board, automatic: true)
+      let items = try vault.add(clips)
       if !items.isEmpty {
         state.history.insert(contentsOf: items, at: 0)
         trimHistory()

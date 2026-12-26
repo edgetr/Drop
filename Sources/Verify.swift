@@ -48,6 +48,32 @@ extension App {
       try rep.representation(using: .png, properties: [:])?.write(
         to: root.appendingPathComponent(name + ".png"))
     }
+    func plain(_ color: NSColor, _ name: String) throws -> URL {
+      let image = NSImage(size: NSSize(width: 400, height: 300), flipped: false) {
+        color.setFill()
+        $0.fill()
+        return true
+      }
+      let url = input.appendingPathComponent(name)
+      try writeImage(image.cgImage(forProposedRect: nil, context: nil, hints: nil)!, url)
+      return url
+    }
+    func previewed() -> String {
+      guard let view = panel.attachedSheet?.contentView,
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+      else { return "no sheet" }
+      view.cacheDisplay(in: view.bounds, to: rep)
+      var red = 0
+      var green = 0
+      for x in stride(from: 0, to: rep.pixelsWide, by: 4) {
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 4) {
+          guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+          if c.redComponent > c.greenComponent + 0.4 { red += 1 }
+          if c.greenComponent > c.redComponent + 0.4 { green += 1 }
+        }
+      }
+      return max(red, green) < 500 ? "nothing" : red > green ? "red" : "green"
+    }
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     do {
@@ -181,6 +207,33 @@ extension App {
       try await snap("Trim")
       m.pane = nil
       await wait()
+      let red = try plain(.systemRed, "Red.png")
+      let green = try plain(.systemGreen, "Green.png")
+      let shelved = m.shelf
+      m.add([Entry(url: red), Entry(url: green)])
+      let redID = m.shelf.entries.first { $0.url == red }!.id
+      let greenID = m.shelf.entries.first { $0.url == green }!.id
+      m.selection = [redID]
+      m.edit(.compress)
+      await wait(1.2)
+      check(previewed() == "red", "Preview of the selected image")
+      m.selection = [greenID]
+      await wait(0.8)
+      check(previewed() == "green", "Preview follows the selection")
+      m.selection = [redID]
+      await wait(0.11)
+      m.selection = [greenID]
+      await wait(0.8)
+      m.draft.steps[0].quality = 0.5
+      await wait(0.8)
+      check(previewed() == "green", "A late preview of another image is dropped")
+      _ = try plain(.systemRed, "Green.png")
+      m.draft.steps[0].quality = 0.6
+      await wait(0.8)
+      check(previewed() == "red", "Preview of an edited image")
+      m.pane = nil
+      await wait()
+      m.shelf = shelved
       m.selection = [m.shelf.entries.first!.id]
       m.draft = Recipe(
         name: "Deliver clip", steps: [Step(.video), Step(.normalize), Step(.rename)],
@@ -213,6 +266,10 @@ extension App {
       board.clearContents()
       board.setData(try Data(contentsOf: img), forType: .png)
       m.monitor(board, source: "Test")
+      check(
+        m.capturing != nil && m.state.history.count == 2,
+        "Copied image doesn’t block the window")
+      await m.capturing?.value
       board.clearContents()
       board.writeObjects([note as NSURL])
       m.monitor(board, source: "Test")
@@ -238,6 +295,24 @@ extension App {
       m.copySelection(board)
       check(board.string(forType: .string) == "Shopping list", "Restore text")
       m.toggleHistory()
+      board.clearContents()
+      board.setString("Milk\nBread", forType: .string)
+      m.monitor(board, source: "Test")
+      m.query = "milk\nb"
+      check(m.visible.count == 1, "Search across a line break")
+      m.query = "milk b"
+      check(m.visible.count == 1, "Search the label’s spacing")
+      board.clearContents()
+      board.setString(String(repeating: "Packing list ", count: 20) + "sunscreen", forType: .string)
+      m.monitor(board, source: "Test")
+      m.query = "sunscreen"
+      let packing = m.visible
+      check(packing.count == 1, "Search past the label")
+      try fm.removeItem(at: packing[0].url)
+      check(m.visible == packing, "Redrawing doesn’t read saved text again")
+      m.remove([packing[0].id])
+      check(m.visible.isEmpty, "Search follows history changes")
+      m.query = ""
       try await snap("History")
       m.toggleHistory()
       m.state.paused = true
@@ -256,7 +331,23 @@ extension App {
       m.clearHistory()
       check(m.inputs == [note] && m.state.history.isEmpty, "Clearing history keeps shelf selection")
       check(m.shelf.entries.first?.url.present == true, "Clearing history keeps shelf copy")
+      board.clearContents()
+      board.setData(try Data(contentsOf: img), forType: .png)
+      m.monitor(board, source: "Test")
+      m.clearHistory()
+      await m.capturing?.value
+      check(m.state.history.isEmpty, "Clearing history drops an unfinished capture")
       m.state.capture = false
+
+      let edited = input.appendingPathComponent("Edited.png")
+      try fm.copyItem(at: img, to: edited)
+      let row = NSImageView()
+      Thumbnails.show(edited, in: row)?(try sourceImage(edited, maxEdge: 88))
+      check(Thumbnails.show(edited, in: row) == nil, "Rebuilt rows keep their preview")
+      try writeImage(try sourceImage(img, maxEdge: 200), edited)
+      check(
+        Thumbnails.show(URL(fileURLWithPath: edited.path), in: row) != nil,
+        "Edited file gets a new preview")
 
       m.save()
       let restored = Model(m.vault)
@@ -457,8 +548,15 @@ extension App {
       } else {
         record("FAIL no loopback link")
       }
+      // Quit while a copied image is still being encoded. Scripts/check looks for it afterwards.
+      m.clearHistory()
+      m.state.capture = true
+      board.clearContents()
+      board.setData(originalData, forType: .png)
+      m.monitor(board, source: "Test")
       record("FINISHED")
     } catch { record("FAIL " + String(describing: error)) }
-    NSApp.terminate(nil)
+    // Quit from the run loop as the menu does. Inside this task, nothing else could finish first.
+    NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
   }
 }

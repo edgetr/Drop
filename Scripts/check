@@ -29,4 +29,7 @@ DROP_ISOLATED_TEST="$root" "$bin/Drop" > "$root/log" 2>&1 || { tail -40 "$root/l
 if [[ -n "${LIVE:-}" ]];then exit 0;fi
 cat "$root/results.txt"
 grep -q 'FINISHED' "$root/results.txt"
-! grep -q '^FAIL' "$root/results.txt"
+if grep -q '^FAIL' "$root/results.txt";then exit 1;fi
+copied="$(plutil -extract history.0.url raw -o - "$root/Collections.json" || true)"
+if [[ ! -f "${copied#file://}" ]];then echo "FAIL Quit keeps a copied image";exit 1;fi
+echo "PASS Quit keeps a copied image"
