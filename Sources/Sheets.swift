@@ -40,9 +40,7 @@ struct Preferences: View {
                 Button("Cancel") { confirm = false }
                 Button("Delete", role: .destructive) {
                   confirm = false
-                  m.state.history = []
-                  m.selection = []
-                  m.save()
+                  m.clearHistory()
                 }
               } else {
                 Button("Delete clipboard history…", role: .destructive) { confirm = true }
@@ -107,6 +105,7 @@ struct ShareSheet: View {
   @ObservedObject var m: Model
   @ObservedObject var d: Download
   @State var minutes = 5
+  @State private var copiedLink: String?
   var body: some View {
     VStack(spacing: 16) {
       Text("Share with QR code").font(.title2.bold())
@@ -139,11 +138,23 @@ struct ShareSheet: View {
           m.pane = nil
         }.keyboardShortcut(.cancelAction).tint(.primary)
         if let link = d.link {
-          Button("Copy link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(link, forType: .string)
-            m.change = NSPasteboard.general.changeCount
+          Button(copiedLink == link ? "Copied" : "Copy link") {
+            let board = NSPasteboard.general
+            board.clearContents()
+            guard board.setString(link, forType: .string) else {
+              copiedLink = nil
+              m.message = "Couldn’t copy the link. Select the address above and try again."
+              return
+            }
+            m.change = board.changeCount
+            m.message = nil
+            copiedLink = link
           }.buttonStyle(.borderedProminent)
+            .task(id: copiedLink) {
+              guard copiedLink != nil else { return }
+              try? await Task.sleep(for: .seconds(2))
+              if !Task.isCancelled { copiedLink = nil }
+            }
         } else if !d.active && m.task == nil {
           Button("Start sharing") { m.run(Recipe(), shareSeconds: Double(minutes * 60)) }
             .buttonStyle(.borderedProminent)

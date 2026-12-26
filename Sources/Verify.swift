@@ -181,6 +181,8 @@ extension App {
       let original = m.shelf
       m.reorder(m.selection, to: 4)
       check(m.shelf.entries.last?.url == img, "Reorder")
+      m.reorder(m.selection, to: 4)
+      check(m.undoShelf == original, "Dropping back in place preserves Undo")
       m.undo()
       check(m.shelf == original, "Undo reorder")
       m.remove(Set(m.shelf.entries.map(\.id)))
@@ -206,6 +208,16 @@ extension App {
       check(
         m.state.history.map(\.payload) == [.file, .image, .text, .link],
         "History types and sensitive exclusions")
+      m.add([Entry(url: img), Entry(url: note)])
+      m.selection = [m.shelf.entries[1].id]
+      m.toggleHistory()
+      m.query = "Shopping"
+      m.selection = Set(m.visible.map(\.id))
+      m.copySelection(board)
+      check(m.notice?.history == true && m.notice?.text == "Copied", "History copy feedback")
+      m.toggleHistory()
+      check(m.inputs == [note] && m.query.isEmpty, "Back restores the shelf action target")
+      m.remove(Set(m.shelf.entries.map(\.id)))
       m.toggleHistory()
       m.query = "Shopping"
       check(m.visible.count == 1, "Search")
@@ -228,8 +240,9 @@ extension App {
       m.state.history[0].date = Date.distantPast
       m.trimHistory()
       check(m.state.history.count == n - 1, "Retention")
-      m.state.history = []
-      m.save()
+      m.add([Entry(url: note)])
+      m.clearHistory()
+      check(m.inputs == [note] && m.state.history.isEmpty, "Clearing history keeps shelf selection")
       check(m.shelf.entries.first?.url.present == true, "Clearing history keeps shelf copy")
       m.state.capture = false
 

@@ -224,7 +224,9 @@ final class App: NSObject, NSApplicationDelegate {
   @objc func selectAll(_ sender: Any?) { model.selection = Set(model.visible.map(\.id)) }
   @objc func hide() { panel.orderOut(nil) }
   @objc func settings() {
-    show()
+    show(history: model.history)
+    // A menu bar command must not replace an editor, preview or active share.
+    guard model.pane == nil else { return }
     model.pane = .settings
   }
   @objc func checkForUpdates() { updates.check() }
