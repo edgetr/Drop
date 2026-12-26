@@ -39,6 +39,8 @@ function next() {
   else dialog.close();
 }
 document.querySelectorAll("[data-demo]").forEach((button) => {
+  if (typeof dialog.showModal !== "function") return;
+  button.hidden = false;
   button.addEventListener("click", () => {
     display(0);
     dialog.showModal();
@@ -55,6 +57,7 @@ dialog.addEventListener("click", (event) => {
     dialog.close();
 });
 dialog.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === "ArrowRight" && step < steps.length - 1) next();
   if (event.key === "ArrowLeft" && step > 0) display(step - 1);
 });
