@@ -1,9 +1,7 @@
 :root {
   --ink: #0b2342;
-  --blue: #096ff4;
   --quiet: #405775;
   --line: #dce6ef;
-  --paper: #fff;
   --pill: 50px;
   --shadow: 0 18px 30px -10px #05366445, 0 4px 8px #0b3d6217;
   font:
@@ -89,7 +87,7 @@ header {
   margin: auto;
 }
 .brand {
-  font-weight: 750;
+  font-weight: 600;
   font-size: 29px;
   letter-spacing: -0.9px;
   gap: 10px;
@@ -108,7 +106,6 @@ footer img,
   line-height: 1.15;
   border-radius: var(--pill);
   font-weight: 600;
-  letter-spacing: -0.01em;
   transition:
     transform 0.22s,
     background 0.22s;
@@ -142,7 +139,7 @@ footer img,
 h1,
 h2 {
   text-wrap: balance;
-  font-weight: 730;
+  font-weight: 600;
   letter-spacing: -0.026em;
   line-height: 1.04;
 }
@@ -150,25 +147,25 @@ h1 {
   font-size: clamp(56px, 6.4vw, 98px);
 }
 .pitch p {
-  margin: 18px auto 0;
+  margin: 16px auto 0;
   font-size: clamp(19px, 1.55vw, 23px);
   line-height: 1.4;
-  letter-spacing: -0.01em;
   color: #213e5b;
-  font-weight: 460;
+  font-weight: 400;
   text-wrap: balance;
 }
 .actions {
   justify-content: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin: 29px auto 0;
+  margin: 28px auto 0;
 }
 .primary,
 .secondary {
   white-space: nowrap;
   height: 56px;
-  gap: 9px;
-  padding: 0 25px;
+  gap: 8px;
+  padding: 0 24px;
   font-size: 17px;
 }
 .primary {
@@ -188,10 +185,9 @@ h1 {
 }
 .pitch .meta {
   font-size: 14px;
-  letter-spacing: -0.01em;
-  margin-top: 15px;
+  margin-top: 16px;
   color: #253f57;
-  font-weight: 480;
+  font-weight: 400;
 }
 .scene {
   display: block;
@@ -435,7 +431,6 @@ summary {
   justify-content: space-between;
   gap: 16px;
   font-size: 20px;
-  letter-spacing: -0.014em;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -457,7 +452,6 @@ summary:hover {
 }
 details p {
   font-size: 17px;
-  letter-spacing: -0.012em;
   line-height: 1.55;
   padding: 0 12px 24px 0;
   color: var(--quiet);
@@ -687,7 +681,7 @@ body:has(dialog[open]) {
 }
 .convert {
   float: right;
-  font-size: 0.82em;
+  font-size: max(11px, 0.82em);
   display: none;
 }
 .sample {
@@ -747,13 +741,15 @@ body:has(dialog[open]) {
   animation: appear 0.35s 0.62s both;
 }
 [data-step="1"] .convert,
-[data-step="2"] .convert {
+[data-step="2"] .convert,
+[data-step="3"] .convert {
   display: block;
 }
 [data-step="2"] .sample {
   display: none;
 }
-[data-step="2"] .slot span:last-child {
+[data-step="2"] .slot span:last-child,
+[data-step="3"] .slot span:last-child {
   background: #d7edff;
   border-radius: 4px;
   animation: appear 0.45s both;
@@ -829,7 +825,8 @@ body:has(dialog[open]) {
 }
 .controls {
   justify-content: space-between;
-  padding: 14px 28px 25px;
+  gap: 12px;
+  padding: 16px 28px 24px;
   font-weight: 550;
 }
 .controls button {
@@ -838,6 +835,7 @@ body:has(dialog[open]) {
 }
 .controls span {
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   color: var(--quiet);
 }
 .next {
@@ -988,8 +986,8 @@ body:has(dialog[open]) {
     font-size: clamp(40px, 12vw, 64px);
   }
   .pitch {
-    margin-top: 38px;
-    padding: 0 12px;
+    margin-top: 24px;
+    padding: 0 16px;
   }
   .pitch p {
     font-size: 17px;
@@ -998,14 +996,14 @@ body:has(dialog[open]) {
   }
   .actions {
     gap: 8px;
-    margin-top: 23px;
+    margin-top: 20px;
   }
   .primary,
   .secondary {
     font-size: 14px;
     padding: 0 15px;
     gap: 6px;
-    height: 47px;
+    height: 48px;
   }
   .primary svg {
     width: 17px;
@@ -1015,10 +1013,10 @@ body:has(dialog[open]) {
   }
   .pitch .meta {
     font-size: 12px;
-    margin-top: 14px;
+    margin-top: 12px;
   }
   .scene {
-    margin-top: 98px;
+    margin-top: 80px;
   }
   .window {
     width: min(80%, 345px);
@@ -1076,8 +1074,14 @@ body:has(dialog[open]) {
     height: 230px;
   }
   .sample {
-    font-size: 10px;
+    font-size: 11px;
     left: 1%;
+  }
+  .controls {
+    padding-inline: 16px;
+  }
+  .controls button {
+    min-width: 72px;
   }
   .slot {
     padding: 6px;
@@ -1086,7 +1090,7 @@ body:has(dialog[open]) {
     padding: 9px;
   }
   .explain {
-    padding: 22px 21px 0;
+    padding: 20px 20px 0;
   }
   .explain h2 {
     font-size: clamp(24px, 7vw, 30px);
@@ -1095,8 +1099,7 @@ body:has(dialog[open]) {
 @media (max-width: 370px) {
   .primary,
   .secondary {
-    padding: 0 9px;
-    font-size: 13px;
+    padding: 0 10px;
     gap: 4px;
   }
   .actions {
@@ -1108,8 +1111,20 @@ body:has(dialog[open]) {
   .window {
     width: 87%;
   }
-  .pitch .meta {
-    font-size: 11px;
+  [data-step="0"] .mini {
+    transform: translateX(10%);
+  }
+  .mini {
+    width: 56%;
+  }
+  .target {
+    right: 2%;
+  }
+  .sample span {
+    padding-inline: 3px;
+  }
+  .sample {
+    top: 38%;
   }
   .pointer {
     right: 2%;
@@ -1119,16 +1134,32 @@ body:has(dialog[open]) {
   .actions {
     flex-direction: column;
   }
-  .primary,
-  .secondary {
-    width: 185px;
-    font-size: 14px;
+  .actions :is(.primary, .secondary) {
+    width: 188px;
   }
   .secondary svg {
     display: block;
   }
   .pitch p {
     font-size: 16px;
+  }
+}
+@media (max-width: 600px) and (max-height: 720px) {
+  .pitch {
+    margin-top: 8px;
+  }
+  .pitch p {
+    font-size: 16px;
+    margin-top: 12px;
+  }
+  .scene {
+    margin-top: 64px;
+  }
+  .file {
+    height: 48px;
+  }
+  .bar {
+    height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

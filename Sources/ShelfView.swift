@@ -24,7 +24,10 @@ struct DropPrompt: View {
         tile("photo.fill", 24, Color(red: 0.08, green: 0.53, blue: 0.94), offset: 0)
           .rotationEffect(.degrees(-10)).offset(x: -14, y: 3)
       }.frame(width: 86, height: 58).accessibilityHidden(true)
-      Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
+      VStack(spacing: 4) {
+        Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
+        Text("Click to browse or press ⌘V to paste").font(.callout).foregroundStyle(.secondary)
+      }
     }
   }
   private func tile(_ symbol: String, _ size: CGFloat, _ color: Color, offset: CGFloat)
@@ -53,8 +56,14 @@ struct ShelfView: View {
             .accessibilityHidden(true)
         }
         Text(m.history ? "Clipboard history" : "Drop").font(.system(size: 15, weight: .semibold))
-        if !m.note.isEmpty && !m.history {
-          Text(m.note).foregroundStyle(.secondary).font(.caption).lineLimit(1)
+        if let notice = m.notice, !m.history {
+          if notice.copies.isEmpty {
+            Text(notice.text).foregroundStyle(.secondary).font(.caption).lineLimit(1)
+          } else {
+            savedStatus(notice)
+          }
+        } else if !m.history && m.selection.isEmpty && m.shelf.entries.count > 1 {
+          Text("All \(m.shelf.entries.count) items").font(.caption).foregroundStyle(.secondary)
         } else if m.selection.count > 1 && !m.history {
           Text("\(m.selection.count) selected").font(.caption).foregroundStyle(.secondary)
         }
@@ -96,7 +105,7 @@ struct ShelfView: View {
               }
             }
           } else {
-            DropPrompt().allowsHitTesting(false)
+            DropPrompt().allowsHitTesting(false).accessibilityHidden(true)
           }
         }
       }
@@ -139,8 +148,28 @@ struct ShelfView: View {
         Button("OK") { m.message = nil }
       }
   }
+
+  private func savedStatus(_ notice: Model.Notice) -> some View {
+    let copies = notice.copies
+    let name = copies.count == 1 ? copies[0].lastPathComponent : "\(copies.count) items"
+    return HStack(spacing: 4) {
+      ViewThatFits(in: .horizontal) {
+        Text(notice.text).fixedSize()
+        Text("Saved")
+      }.foregroundStyle(.secondary)
+      Button {
+        NSWorkspace.shared.activateFileViewerSelecting(copies)
+      } label: {
+        Image(systemName: "magnifyingglass").frame(width: 24, height: 24).contentShape(Rectangle())
+      }.buttonStyle(.borderless)
+        .help("\(notice.text). Show \(name) in Finder")
+        .accessibilityLabel("Show \(name) in Finder")
+    }.font(.callout).lineLimit(1)
+  }
+
   private func saveFiles() {
-    m.pickFolder { url in m.run(Recipe(destination: url)) }
+    let files = m.inputs
+    m.pickFolder(saving: files) { url in m.run(Recipe(destination: url), sources: files) }
   }
 
   @ViewBuilder private var footer: some View {
@@ -210,7 +239,8 @@ struct ShelfView: View {
   }
 
   private var saveButton: some View {
-    Button("Save…", action: saveFiles).help("Save copies to a folder")
+    Button(m.selection.isEmpty && m.shelf.entries.count > 1 ? "Save all…" : "Save…", action: saveFiles)
+      .help("Save copies to a folder")
       .keyboardShortcut("s").tint(.primary)
   }
 

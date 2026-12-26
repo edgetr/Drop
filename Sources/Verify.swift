@@ -104,7 +104,12 @@ extension App {
       check(
         try Data(contentsOf: copies.appendingPathComponent("Skating.mp4")) == Data(contentsOf: mp4),
         "Save selected result")
+      m.run(Recipe(destination: copies))
+      await m.task?.value
+      let numbered = copies.appendingPathComponent("Skating 2.mp4")
+      check(m.notice?.copies == [numbered] && numbered.present, "Reveal the numbered export")
       m.remove(Set(m.shelf.entries.map(\.id)))
+      check(m.notice == nil, "Clear export link on shelf change")
       panel.appearance = NSAppearance(named: .aqua)
       var photo = Step(.image)
       photo.option = "HEIC"
@@ -125,7 +130,7 @@ extension App {
         "Batch photo conversion")
       m.remove(Set(m.shelf.entries.map(\.id)))
       m.undoShelf = nil
-      m.note = ""
+      m.notice = nil
       for format in ["TIFF", "AVIF"] {
         photo.option = format
         let result = try await engine.run(Recipe(steps: [photo]), [img])[0]

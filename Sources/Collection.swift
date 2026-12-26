@@ -88,7 +88,7 @@ struct CollectionList: NSViewRepresentable {
     let prompt = entries.isEmpty && !model.history
     table.toolTip = prompt ? "Click to choose files or paste with ⌘V" : nil
     table.setAccessibilityLabel(
-      prompt ? "Drop files here. Press Command O to choose files." : "Drop items")
+      prompt ? "Drop files here. Press Command O to choose files or Command V to paste." : "Drop items")
     let updated = d.entries != entries
     if updated {
       d.entries = entries
@@ -98,7 +98,15 @@ struct CollectionList: NSViewRepresentable {
     if index != table.selectedRowIndexes {
       table.selectRowIndexes(index, byExtendingSelection: false)
     }
-    if updated, let row = index.first { table.scrollRowToVisible(row) }
+    if updated, let first = index.first, let last = index.last {
+      // Keep the whole converted batch in view when it fits.
+      let batch = table.rect(ofRow: first).union(table.rect(ofRow: last))
+      if batch.height <= table.visibleRect.height {
+        table.scrollToVisible(batch)
+      } else {
+        table.scrollRowToVisible(first)
+      }
+    }
   }
   final class Delegate: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     var entries = [Entry](), syncing = false
@@ -178,7 +186,8 @@ struct CollectionList: NSViewRepresentable {
         detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
         detail.trailingAnchor.constraint(equalTo: title.trailingAnchor),
         remove.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -7),
-        remove.widthAnchor.constraint(equalToConstant: 22),
+        remove.widthAnchor.constraint(equalToConstant: 24),
+        remove.heightAnchor.constraint(equalToConstant: 24),
         remove.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
       ])
       return cell

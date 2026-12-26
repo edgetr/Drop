@@ -17,7 +17,11 @@ final class Model: ObservableObject {
   }
   @Published var draft = Recipe()
   @Published var message: String?
-  @Published var note = ""
+  struct Notice {
+    let text: String
+    let copies: [URL]
+  }
+  @Published var notice: Notice?
   @Published var busy = ""
   @Published var undoShelf: Shelf?
   @Published var previewIndex = 0
@@ -71,12 +75,12 @@ final class Model: ObservableObject {
       !files.isEmpty && (op != .merge || files.count > 1) && files.allSatisfy(op.accepts)
     }
   }
-  func toast(_ text: String) {
-    note = text
+  func toast(_ text: String, copies: [URL] = []) {
+    notice = Notice(text: text, copies: copies)
     toastWork?.cancel()
-    let work = DispatchWorkItem { [weak self] in self?.note = "" }
+    let work = DispatchWorkItem { [weak self] in self?.notice = nil }
     toastWork = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    DispatchQueue.main.asyncAfter(deadline: .now() + (copies.isEmpty ? 4 : 8), execute: work)
   }
   func save() {
     guard !errorLoading else { return }
@@ -90,7 +94,7 @@ final class Model: ObservableObject {
   }
   func add(_ items: [Entry], at row: Int? = nil) {
     guard !items.isEmpty else { return }
-    note = ""
+    notice = nil
     undoShelf = shelf
     history = false
     shelf.entries.insert(
@@ -120,7 +124,7 @@ final class Model: ObservableObject {
   }
   func remove(_ ids: Set<UUID>) {
     guard !ids.isEmpty else { return }
-    note = ""
+    notice = nil
     if history {
       state.history.removeAll { ids.contains($0.id) }
     } else {
@@ -142,7 +146,7 @@ final class Model: ObservableObject {
   }
   func undo() {
     guard let previous = undoShelf else { return }
-    note = ""
+    notice = nil
     shelf = previous
     history = false
     selection = []
@@ -233,6 +237,7 @@ final class Model: ObservableObject {
     guard task == nil, !urls.isEmpty else { return }
     if shareSeconds == nil { pane = nil }
     message = nil
+    notice = nil
     busy = "Preparing…"
     let vault = vault
     task = Task(priority: .userInitiated) { @MainActor [self] in
@@ -250,7 +255,7 @@ final class Model: ObservableObject {
         } else {
           let results = try await engine.run(recipe, urls)
           if let dest = recipe.destination {
-            self.toast("Saved to \(dest.lastPathComponent)")
+            self.toast("Saved to \(dest.lastPathComponent)", copies: results)
           } else {
             let format = sources == nil ? nil : recipe.steps.first?.option
             self.add(results.map { Entry(url: $0, convertedFormat: format) })
@@ -259,9 +264,11 @@ final class Model: ObservableObject {
               recipe.steps.count == 1
               && [.compress, .reduce, .shrink].contains(recipe.steps[0].action)
             let larger = compress && total >= urls.reduce(Int64(0)) { $0 + $1.bytes }
-            self.toast(
-              larger
-                ? "Not smaller" : (sources != nil ? "Converted" : "Done"))
+            if sources != nil {
+              self.toast(results.count == 1 ? "Converted" : "\(results.count) converted")
+            } else {
+              self.toast(larger ? "Not smaller" : "Done")
+            }
           }
         }
       } catch is CancellationError { self.toast("Cancelled") } catch {
@@ -274,11 +281,17 @@ final class Model: ObservableObject {
     task = nil
     save()
   }
-  func pickFolder(_ callback: @escaping (URL) -> Void) {
+  func pickFolder(saving files: [URL] = [], _ callback: @escaping (URL) -> Void) {
     let p = NSOpenPanel()
     p.canChooseFiles = false
     p.canChooseDirectories = true
     p.canCreateDirectories = true
+    if let file = files.first {
+      p.message = files.count == 1
+        ? "Save a copy of \(file.lastPathComponent)"
+        : "Save copies of \(files.count) items"
+      p.prompt = files.count == 1 ? "Save copy" : "Save copies"
+    }
     p.level = .floating
     if p.runModal() == .OK, let url = p.url { callback(url) }
   }
