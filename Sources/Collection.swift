@@ -88,7 +88,9 @@ struct CollectionList: NSViewRepresentable {
     let prompt = entries.isEmpty && !model.history
     table.toolTip = prompt ? "Click to choose files or paste with ⌘V" : nil
     table.setAccessibilityLabel(
-      prompt ? "Drop files here. Press Command O to choose files or Command V to paste." : "Drop items")
+      prompt
+        ? "Drop files here. Press Command O to choose files or Command V to paste. Reopen Drop from the stack in the menu bar."
+        : "Drop items")
     let updated = d.entries != entries
     if updated {
       d.entries = entries
@@ -126,7 +128,8 @@ struct CollectionList: NSViewRepresentable {
       let cell = NSTableCellView()
       let image = NSImageView()
       let title = NSTextField(labelWithString: e.title)
-      let detail = NSTextField(labelWithString: e.detail)
+      let storedInDrop = !model.history && e.url.under(model.vault.store)
+      let detail = NSTextField(labelWithString: e.detail(storedInDrop: storedInDrop))
       let remove = NSButton(
         image: NSImage(
           systemSymbolName: "xmark.circle", accessibilityDescription: "Remove \(e.title)")!,
@@ -138,7 +141,7 @@ struct CollectionList: NSViewRepresentable {
       remove.toolTip =
         model.history
         ? "Remove from clipboard history"
-        : e.url.under(model.vault.store)
+        : storedInDrop
           ? "Remove. This copy is deleted unless you save it first."
           : "Remove. The original stays in place."
       image.image = NSWorkspace.shared.icon(forFile: e.url.path)

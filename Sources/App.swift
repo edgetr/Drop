@@ -43,6 +43,7 @@ class Floating: NSPanel {
 }
 final class App: NSObject, NSApplicationDelegate {
   static var shared: App!
+  static let menuBarSymbol = "square.stack.3d.up.fill"
   var panel: Floating!
   var item: NSStatusItem!
   var model: Model!
@@ -99,7 +100,7 @@ final class App: NSObject, NSApplicationDelegate {
     NSApp.servicesProvider = self
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
-      systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: "Drop")
+      systemSymbolName: Self.menuBarSymbol, accessibilityDescription: "Drop")
     item.button?.target = self
     item.button?.action = #selector(status)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
