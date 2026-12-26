@@ -77,6 +77,10 @@ final class Model: ObservableObject {
     }
   }
   var picked: [Entry] { visible.filter { selection.contains($0.id) } }
+  var shelfSelectionSummary: String? {
+    guard !history, shelf.entries.count > 1 else { return nil }
+    return selection.isEmpty ? "All \(shelf.entries.count) items" : "\(selection.count) selected"
+  }
   var chosen: [Entry] { selection.isEmpty && !history ? visible : picked }
   var inputs: [URL] { chosen.map(\.url) }
   var actions: [Action] {
