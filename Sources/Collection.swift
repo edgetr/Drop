@@ -46,6 +46,35 @@ final class ShelfTable: NSTableView {
     return super.performDragOperation(sender)
   }
 }
+/// Rows are rebuilt on every list change. Keep their small previews so that only new or edited
+/// files are decoded again.
+enum Thumbnails {
+  private static let cache: NSCache<NSString, NSImage> = {
+    let cache = NSCache<NSString, NSImage>()
+    cache.countLimit = 200
+    return cache
+  }()
+  private static func key(_ url: URL) -> NSString? {
+    guard
+      let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+      let date = v.contentModificationDate
+    else { return nil }
+    return "\(date.timeIntervalSinceReferenceDate) \(v.fileSize ?? 0) \(url.path)" as NSString
+  }
+  /// Shows a kept preview at once. Otherwise returns how to show and keep a new one.
+  static func show(_ url: URL, in view: NSImageView) -> ((CGImage) -> Void)? {
+    let key = key(url)
+    if let key, let image = cache.object(forKey: key) {
+      view.image = image
+      return nil
+    }
+    return { [weak view] thumb in
+      let image = NSImage(cgImage: thumb, size: .zero)
+      if let key { cache.setObject(image, forKey: key) }
+      view?.image = image
+    }
+  }
+}
 struct CollectionList: NSViewRepresentable {
   @ObservedObject var model: Model
   func makeCoordinator() -> Delegate { Delegate(model) }
@@ -151,19 +180,21 @@ struct CollectionList: NSViewRepresentable {
           systemSymbolName: "link.circle.fill", accessibilityDescription: "Link")
         image.contentTintColor = .systemBlue
       } else if e.url.kind.conforms(to: .image) {
-        DispatchQueue.global(qos: .userInitiated).async {
-          if let thumb = try? sourceImage(e.url, maxEdge: 88) {
-            DispatchQueue.main.async { image.image = NSImage(cgImage: thumb, size: .zero) }
+        if let show = Thumbnails.show(e.url, in: image) {
+          DispatchQueue.global(qos: .userInitiated).async {
+            if let thumb = try? sourceImage(e.url, maxEdge: 88) {
+              DispatchQueue.main.async { show(thumb) }
+            }
           }
         }
-      } else if Action.video.accepts(e.url) && e.url.present {
-        Task { @MainActor [weak image] in
+      } else if Action.video.accepts(e.url) && e.url.present,
+        let show = Thumbnails.show(e.url, in: image)
+      {
+        Task { @MainActor in
           let generator = AVAssetImageGenerator(asset: AVURLAsset(url: e.url))
           generator.appliesPreferredTrackTransform = true
           generator.maximumSize = CGSize(width: 88, height: 88)
-          if let frame = try? await generator.image(at: .zero) {
-            image?.image = NSImage(cgImage: frame.image, size: .zero)
-          }
+          if let frame = try? await generator.image(at: .zero) { show(frame.image) }
         }
       }
       title.font = .systemFont(ofSize: 13, weight: .medium)

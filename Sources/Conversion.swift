@@ -16,16 +16,19 @@ struct Conversion: Identifiable {
   }
 
   static func options(for selection: [URL]) -> [Conversion] {
-    [Action.video, .image, .audio].compactMap { action in
-      let files = selection.filter(action.accepts)
-      guard !files.isEmpty else { return nil }
+    let kinds = selection.map(FileKind.init)
+    let distinct = Set(kinds)
+    return [Action.video, .image, .audio].compactMap { action in
+      let accepted = distinct.filter(action.accepts)
+      guard !accepted.isEmpty else { return nil }
+      let files = zip(selection, kinds).filter { accepted.contains($1) }.map(\.0)
       let originals = Set(
-        files.map { file in
-          switch file.ext {
+        accepted.map { kind in
+          switch kind.ext {
           case "jpg", "jpe": return "jpeg"
           case "tif": return "tiff"
           case "heif": return "heic"
-          default: return file.ext
+          default: return kind.ext
           }
         })
       var choices = action.choices

@@ -1,5 +1,6 @@
 import AppIntents
 import Carbon.HIToolbox
+import Combine
 import SwiftUI
 
 let keyNames = ["⌃⌥D", "⌃⌥V", "⌃⌥S", "⌃⌥Space", "⌃⇧D", "⌃⇧V", "⌘⇧Space", "Off"]
@@ -48,7 +49,8 @@ final class App: NSObject, NSApplicationDelegate {
   var item: NSStatusItem!
   var model: Model!
   let updates = Updates()
-  var timer: Timer?
+  private var clipboardTimer: Timer?
+  private var capturing: AnyCancellable?
   var hotKeys = [EventHotKeyRef]()
   var shake = Shake()
   var tests: URL?
@@ -118,17 +120,14 @@ final class App: NSObject, NSApplicationDelegate {
         return noErr
       }, 1, &type, nil, nil)
     registerKeys()
-    var ticks = 0
-    timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
-      guard let self else { return }
-      if self.tests == nil && self.model.state.capture && !self.model.state.paused {
-        let source = NSWorkspace.shared.frontmostApplication
-        self.model.monitor(
-          .general, source: (source?.bundleIdentifier ?? "") + " " + (source?.localizedName ?? ""))
-      }
-      ticks += 1
-      if ticks % 170 == 0 { self.model.trimHistory() }
+    if tests == nil {
+      // macOS has no clipboard notification. Poll only while history is recording.
+      capturing = model.$state.map { $0.capture && !$0.paused }.removeDuplicates()
+        .sink { [weak self] in self?.pollClipboard($0) }
     }
+    Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+      self?.model.trimHistory()
+    }.tolerance = 10
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
       guard let self, self.model.state.shake, self.model.pane == nil,
         self.shake.sample(NSEvent.mouseLocation, time: event.timestamp),
@@ -160,6 +159,17 @@ final class App: NSObject, NSApplicationDelegate {
       try? String(panel.windowNumber).write(
         to: tests.appendingPathComponent("window"), atomically: true, encoding: .utf8)
     }
+  }
+  private func pollClipboard(_ active: Bool) {
+    clipboardTimer?.invalidate()
+    clipboardTimer =
+      !active
+      ? nil
+      : Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
+        let source = NSWorkspace.shared.frontmostApplication
+        self?.model.monitor(
+          .general, source: (source?.bundleIdentifier ?? "") + " " + (source?.localizedName ?? ""))
+      }
   }
   // Expand downwards for more files, preserving a manually resized window.
   private var automaticHeight: CGFloat = 232

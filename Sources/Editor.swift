@@ -140,6 +140,7 @@ struct Options: View {
   var url: URL?
   var batch = false
   @State var preview: CGImage?
+  @State private var source: CGImage?
   @State var estimate = ""
   @State var unavailable = false
   @State var seconds = 0.0
@@ -287,10 +288,14 @@ struct Options: View {
     if s.action.group == "Images" {
       try? await Task.sleep(nanoseconds: 90_000_000)
       guard !Task.isCancelled else { return }
+      if source == nil {
+        source = await Task.detached(priority: .userInitiated) {
+          try? sourceImage(url, maxEdge: 760)
+        }.value
+      }
+      let source = source
       let result = await Task.detached(priority: .userInitiated) { () -> (CGImage?, String) in
-        guard let image = try? sourceImage(url, maxEdge: 760) else {
-          return (nil, "")
-        }
+        guard let image = source else { return (nil, "") }
         if [.frame, .backdrop].contains(s.action) { return (try? decorated(image, s), "") }
         if s.action == .compress,
           let data = NSBitmapImageRep(cgImage: image).representation(

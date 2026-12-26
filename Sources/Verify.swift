@@ -213,6 +213,10 @@ extension App {
       board.clearContents()
       board.setData(try Data(contentsOf: img), forType: .png)
       m.monitor(board, source: "Test")
+      check(
+        m.capturing != nil && m.state.history.count == 2,
+        "Copied image doesn’t block the window")
+      await m.capturing?.value
       board.clearContents()
       board.writeObjects([note as NSURL])
       m.monitor(board, source: "Test")
@@ -238,6 +242,17 @@ extension App {
       m.copySelection(board)
       check(board.string(forType: .string) == "Shopping list", "Restore text")
       m.toggleHistory()
+      board.clearContents()
+      board.setString(String(repeating: "Packing list ", count: 20) + "sunscreen", forType: .string)
+      m.monitor(board, source: "Test")
+      m.query = "sunscreen"
+      let packing = m.visible
+      check(packing.count == 1, "Search past the label")
+      try fm.removeItem(at: packing[0].url)
+      check(m.visible == packing, "Redrawing doesn’t read saved text again")
+      m.remove([packing[0].id])
+      check(m.visible.isEmpty, "Search follows history changes")
+      m.query = ""
       try await snap("History")
       m.toggleHistory()
       m.state.paused = true
@@ -256,7 +271,23 @@ extension App {
       m.clearHistory()
       check(m.inputs == [note] && m.state.history.isEmpty, "Clearing history keeps shelf selection")
       check(m.shelf.entries.first?.url.present == true, "Clearing history keeps shelf copy")
+      board.clearContents()
+      board.setData(try Data(contentsOf: img), forType: .png)
+      m.monitor(board, source: "Test")
+      m.clearHistory()
+      await m.capturing?.value
+      check(m.state.history.isEmpty, "Clearing history drops an unfinished capture")
       m.state.capture = false
+
+      let edited = input.appendingPathComponent("Edited.png")
+      try fm.copyItem(at: img, to: edited)
+      let row = NSImageView()
+      Thumbnails.show(edited, in: row)?(try sourceImage(edited, maxEdge: 88))
+      check(Thumbnails.show(edited, in: row) == nil, "Rebuilt rows keep their preview")
+      try writeImage(try sourceImage(img, maxEdge: 200), edited)
+      check(
+        Thumbnails.show(URL(fileURLWithPath: edited.path), in: row) != nil,
+        "Edited file gets a new preview")
 
       m.save()
       let restored = Model(m.vault)
