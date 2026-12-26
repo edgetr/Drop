@@ -14,6 +14,16 @@ extension URL {
   var kind: UTType { FileKind(self).type }
   var shortPath: String { (path as NSString).abbreviatingWithTildeInPath }
   var present: Bool { fm.fileExists(atPath: path) }
+  /// Identifies the current contents, so a kept image is dropped once its file is edited.
+  var version: String? {
+    var url = self
+    url.removeAllCachedResourceValues()
+    guard
+      let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+      let date = v.contentModificationDate
+    else { return nil }
+    return "\(date.timeIntervalSinceReferenceDate) \(v.fileSize ?? 0) \(path)"
+  }
   func under(_ parent: URL) -> Bool {
     let p = parent.resolvingSymlinksInPath().standardizedFileURL.path
     let s = resolvingSymlinksInPath().standardizedFileURL.path
@@ -66,8 +76,13 @@ struct Entry: Identifiable, Codable, Equatable {
   func matches(_ query: String) -> Bool {
     if title.localizedCaseInsensitiveContains(query) { return true }
     guard payload == .text || payload == .link else { return false }
-    // A label holds the first 120 characters. A shorter one is already the whole text.
-    if let label, label.count < Self.labelLength { return false }
+    // A label holds the first 120 characters with newlines shown as spaces. A shorter one is the
+    // whole text, so only a search for a newline still needs the file.
+    if let label, label.unicodeScalars.count < Self.labelLength,
+      query.rangeOfCharacter(from: .newlines) == nil
+    {
+      return false
+    }
     return
       (try? String(contentsOf: url, encoding: .utf8).localizedCaseInsensitiveContains(query))
       ?? false

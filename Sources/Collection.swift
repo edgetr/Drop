@@ -54,16 +54,9 @@ enum Thumbnails {
     cache.countLimit = 200
     return cache
   }()
-  private static func key(_ url: URL) -> NSString? {
-    guard
-      let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
-      let date = v.contentModificationDate
-    else { return nil }
-    return "\(date.timeIntervalSinceReferenceDate) \(v.fileSize ?? 0) \(url.path)" as NSString
-  }
   /// Shows a kept preview at once. Otherwise returns how to show and keep a new one.
   static func show(_ url: URL, in view: NSImageView) -> ((CGImage) -> Void)? {
-    let key = key(url)
+    let key = url.version as NSString?
     if let key, let image = cache.object(forKey: key) {
       view.image = image
       return nil

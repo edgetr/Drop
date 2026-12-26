@@ -50,7 +50,7 @@ final class App: NSObject, NSApplicationDelegate {
   var model: Model!
   let updates = Updates()
   private var clipboardTimer: Timer?
-  private var capturing: AnyCancellable?
+  private var recording: AnyCancellable?
   var hotKeys = [EventHotKeyRef]()
   var shake = Shake()
   var tests: URL?
@@ -122,7 +122,7 @@ final class App: NSObject, NSApplicationDelegate {
     registerKeys()
     if tests == nil {
       // macOS has no clipboard notification. Poll only while history is recording.
-      capturing = model.$state.map { $0.capture && !$0.paused }.removeDuplicates()
+      recording = model.$state.map { $0.capture && !$0.paused }.removeDuplicates()
         .sink { [weak self] in self?.pollClipboard($0) }
     }
     Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
@@ -305,11 +305,19 @@ final class App: NSObject, NSApplicationDelegate {
     model.receive(board)
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    guard let task = model?.task else { return .terminateNow }
+    recording = nil
+    pollClipboard(false)
+    let task = model?.task
+    // An image copied just before quitting still belongs in history, unless it was cleared.
+    let capturing = model?.capturing.flatMap {
+      $0.isCancelled || !model.state.capture ? nil : $0
+    }
+    guard task != nil || capturing != nil else { return .terminateNow }
     model.download.stop()
-    task.cancel()
+    task?.cancel()
     Task { @MainActor in
-      await task.value
+      await task?.value
+      await capturing?.value
       sender.reply(toApplicationShouldTerminate: true)
     }
     return .terminateLater
