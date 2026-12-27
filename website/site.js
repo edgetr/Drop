@@ -2,8 +2,8 @@ const dialog = document.querySelector("dialog");
 const steps = [
   ["Bring up Drop", "Open Drop from Applications. Bring it back with Control–Option–D or the stack in the menu bar."],
   ["Add the video", "Drag your MOV into Drop or press ⌘O to choose it. Use the arrow keys to select a file."],
-  ["Convert to MP4", "Click Convert to MP4 or press ⌘Return. Drop selects the MP4 and keeps your MOV unchanged."],
-  ["Save the copy", "Drag the MP4 into a folder, or choose a folder with Save MP4 or ⌘S."],
+  ["Convert to MP4", "Click Convert to MP4 or press ⌘Return. Drop selects the copy marked “In Drop”. Your MOV is unchanged."],
+  ["Save the copy", "Drag the MP4 into a folder, or click Save MP4… (⌘S), choose a folder and click Save copy."],
 ];
 // Let the longest step size the walkthrough, even after text reflows.
 const explanation = dialog.querySelector(".explain");
@@ -100,9 +100,15 @@ if (location.protocol === "https:") {
   fetch("https://api.github.com/repos/edgetr/Drop/releases/latest", { credentials: "omit" })
     .then((response) => (response.ok ? response.json() : null))
     .then((release) => {
-      const dmg = release?.assets?.find((asset) => /^Drop-[\d.]+\.dmg$/.test(asset.name));
-      if (dmg?.browser_download_url.startsWith("https://github.com/edgetr/Drop/releases/download/")) {
-        document.querySelectorAll("a.primary").forEach((link) => (link.href = dmg.browser_download_url));
+      const links = document.querySelectorAll("a.primary");
+      const pinned = links[0]?.href.match(/\/Drop-(\d+(?:\.\d+)+)\.dmg$/)?.[1];
+      const version = release?.tag_name?.match(/^v(\d+(?:\.\d+)+)$/)?.[1];
+      // A cached reply can predate the site. Only upgrade to a complete, matching disk image.
+      if (!pinned || !version || version.localeCompare(pinned, "en", { numeric: true }) <= 0) return;
+      const name = `Drop-${version}.dmg`;
+      const url = `https://github.com/edgetr/Drop/releases/download/v${version}/${name}`;
+      if (release.assets?.some((asset) => asset?.name === name && asset.browser_download_url === url)) {
+        links.forEach((link) => (link.href = url));
       }
     })
     .catch(() => {});

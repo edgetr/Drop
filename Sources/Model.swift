@@ -8,7 +8,12 @@ enum Pane: Identifiable, Equatable {
 }
 final class Model: ObservableObject {
   let vault: Vault
-  @Published var state: State
+  @Published var state: State {
+    didSet {
+      // A rapid resume must not accept an image from the previous recording session.
+      if !state.capture || state.paused { capturing?.cancel() }
+    }
+  }
   @Published var history = false
   @Published var query = "" { didSet { matches = nil } }
   // Each redraw reads the results several times, and a search can open every saved text.
@@ -28,7 +33,20 @@ final class Model: ObservableObject {
     didSet { if oldValue != nil && pane == nil { message = nil } }
   }
   @Published var draft = Recipe()
-  @Published var message: String?
+  // Finishing a task and dismissing its sheet can both save the library.
+  // Neither write determines what was already published to another folder.
+  @Published private var actionMessage: String?
+  @Published private var libraryWarning: String?
+  var message: String? {
+    get {
+      if let actionMessage, let libraryWarning { return actionMessage + "\n\n" + libraryWarning }
+      return actionMessage ?? libraryWarning
+    }
+    set {
+      actionMessage = newValue
+      libraryWarning = nil
+    }
+  }
   struct Notice {
     let text: String
     let copies: [URL]
@@ -60,9 +78,7 @@ final class Model: ObservableObject {
       state.shelves = [single]
     } catch {
       state = State()
-      message =
-        "Couldn’t load the Drop library. Existing data is preserved. Changes won’t be saved. "
-        + error.localizedDescription
+      libraryWarning = Self.loadFailure
       errorLoading = true
     }
     download.onError = { [weak self] e in self?.message = e }
@@ -103,15 +119,26 @@ final class Model: ObservableObject {
     toastWork = work
     DispatchQueue.main.asyncAfter(deadline: .now() + (copies.isEmpty ? 4 : 8), execute: work)
   }
-  func save() {
-    guard !errorLoading else { return }
+  private static let loadFailure =
+    "Couldn’t open the Drop library. Changes won’t persist. Save new files elsewhere before reopening Drop."
+
+  @discardableResult func save() -> Bool {
+    guard !errorLoading else {
+      libraryWarning = Self.loadFailure
+      return false
+    }
     do {
       try vault.save(state)
+      if libraryWarning != nil { libraryWarning = nil }
       if task == nil && !download.active {
         vault.prune(
           keeping: state.shelves.flatMap(\.entries) + state.history + (undoShelf?.entries ?? []))
       }
-    } catch { message = "Couldn’t save changes. " + error.localizedDescription }
+      return true
+    } catch {
+      libraryWarning = "Drop couldn’t save its library. Check free space and permissions before quitting."
+      return false
+    }
   }
   func add(_ items: [Entry], at row: Int? = nil) {
     guard !items.isEmpty else { return }
@@ -257,13 +284,22 @@ final class Model: ObservableObject {
     pane = .editor
   }
   func saveDraft() {
-    pane = nil
+    let previous = state.recipes
+    notice = nil
     if let i = state.recipes.firstIndex(where: { $0.id == draft.id }) {
       state.recipes[i] = draft
     } else {
       state.recipes.append(draft)
     }
-    save()
+    guard save() else {
+      state.recipes = previous
+      if !errorLoading {
+        message =
+          "Workflow not saved. Check free space and permissions, then try Save workflow again."
+      }
+      return
+    }
+    pane = nil
     toast("Workflow saved")
   }
   func quickLook() {
@@ -281,7 +317,7 @@ final class Model: ObservableObject {
   func run(_ recipe: Recipe, shareSeconds: Double? = nil, sources: [URL]? = nil) {
     let urls = sources ?? inputs
     guard task == nil, !urls.isEmpty else { return }
-    if shareSeconds == nil { pane = nil }
+    let editing = pane == .editor
     message = nil
     notice = nil
     busy = "Preparing…"
@@ -290,8 +326,9 @@ final class Model: ObservableObject {
       let engine = Engine(vault: vault) { progress in
         DispatchQueue.main.async { [weak self] in if self?.task != nil { self?.busy = progress } }
       }
+      // Recovery may need staged workflow results. Prune only after handling the error.
+      defer { self.finished() }
       do {
-        defer { self.finished() }
         if let shareSeconds {
           let result = try await engine.snapshot(urls)
           try Task.checkCancellation()
@@ -300,6 +337,7 @@ final class Model: ObservableObject {
           }
         } else {
           let results = try await engine.run(recipe, urls)
+          if editing { self.pane = nil }
           if let dest = recipe.destination {
             self.toast("Saved to \(dest.lastPathComponent)", copies: results)
           } else {
@@ -317,15 +355,53 @@ final class Model: ObservableObject {
             }
           }
         }
-      } catch is CancellationError { self.toast("Cancelled") } catch {
-        self.message = error.localizedDescription
+      } catch let failure as Export.Interrupted {
+        if editing { self.pane = nil }
+        self.recover(failure, recipe: recipe, inputs: urls)
+      } catch let failure as Export.Unconfirmed {
+        // Don't leave Return bound to another run when the copy may already exist.
+        if editing { self.pane = nil }
+        self.message = failure.localizedDescription
+      } catch is CancellationError {
+        if editing {
+          self.message = "Cancelled. You can edit the steps and try again."
+        } else {
+          self.toast("Cancelled")
+        }
+      } catch {
+        switch error {
+        case is Problem: self.message = error.localizedDescription
+        default:
+          self.message =
+            "Couldn’t finish. Check the files, permissions and free space, then try again."
+        }
       }
     }
+  }
+  private func recover(_ failure: Export.Interrupted, recipe: Recipe, inputs: [URL]) {
+    let summary = failure.localizedDescription
+    if failure.cause is Export.Unconfirmed {
+      message = summary
+      return
+    }
+    guard !history, pane == nil, self.inputs == inputs else {
+      message = summary + " Check the folder before saving more copies."
+      return
+    }
+    if recipe.steps.isEmpty {
+      // Use row order, not URL equality. The shelf can contain the same URL twice.
+      selection = Set(chosen.dropFirst(failure.saved).map(\.id))
+    } else {
+      add(failure.remaining.map { Entry(url: $0) })
+    }
+    message = summary + " Only unsaved items are selected. Press ⌘S to save them."
   }
   func finished() {
     busy = ""
     task = nil
-    save()
+    if !save(), actionMessage == nil, let notice, !notice.copies.isEmpty {
+      actionMessage = notice.text + "."
+    }
   }
   func pickFolder(saving files: [URL] = [], _ callback: @escaping (URL) -> Void) {
     let p = NSOpenPanel()

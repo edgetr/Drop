@@ -5,8 +5,8 @@
 <key>CFBundleExecutable</key><string>Drop</string>
 <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>9</string>
-<key>CFBundleShortVersionString</key><string>1.8</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>1.9</string>
 <key>SUFeedURL</key><string>https://github.com/edgetr/Drop/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>avUSIsdwH2T0P2nTbjvMZLhuqbpfLbsV0tio5YFoh38=</string>
 <key>SUEnableAutomaticChecks</key><true/>

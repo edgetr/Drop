@@ -199,9 +199,9 @@ struct Engine {
         }
       } catch {
         if !copies.isEmpty {
-          throw Problem(
-            "\(copies.count) copies were saved to \(dest.lastPathComponent). \(error.localizedDescription)"
-          )
+          throw Export.Interrupted(
+            saved: copies.count, remaining: Array(files.dropFirst(copies.count)),
+            destination: dest, cause: error)
         }
         throw error
       }
@@ -288,7 +288,11 @@ struct Engine {
       case "Lowercase": result = input.lowercased()
       case "Title Case": result = input.capitalized
       default:
-        let object = try JSONSerialization.jsonObject(with: Data(input.utf8))
+        guard let object = try? JSONSerialization.jsonObject(with: Data(input.utf8)) else {
+          throw Problem(
+            "Pretty JSON needs a valid JSON object or array. Check the file or choose another style."
+          )
+        }
         result = String(
           decoding: try JSONSerialization.data(
             withJSONObject: object, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)

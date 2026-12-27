@@ -4,7 +4,7 @@ Collect files from different folders in one floating window. Drop in a movie to 
 
 **[Download Drop for Mac](https://github.com/edgetr/Drop/releases/latest)** · Apple silicon · macOS 26 or later · [Release notes](https://github.com/edgetr/Drop/releases)
 
-<img src="Evidence/1.1/MOV.png" width="340" alt="A MOV file in Drop with Convert to MP4 selected"> <img src="Evidence/1.1/Converted.png" width="340" alt="The finished video with Save MP4 available">
+<img src="assets/MOV.png" width="344" alt="A MOV file selected in Drop with Convert to MP4 available"> <img src="assets/Converted.png" width="344" alt="The MP4 copy selected below the original, marked In Drop, with Save MP4 available">
 
 ## Install
 
@@ -18,17 +18,19 @@ Starting with 1.2, the official app is Developer ID signed and notarized. It use
 
 * Press **Control–Option–D** or click the menu bar icon. Drop files into the window, click the empty area to browse or press **Command–V** to paste. Shaking horizontally while dragging from Finder brings Drop to your pointer. Finder also offers **Open With → Drop** and, where available, **Services → Add to Drop**.
 * To work without dragging, press **Command–O** to choose files. Use **Up** or **Down** to select a file, **Shift–Up/Down** to extend the selection or **Command–A** to select all. **Command–Return** runs the suggested conversion when the button shows a specific format. Press **Command–S** to save copies or **Command–C** to copy the selection.
-* Drop a MOV and click **Convert to MP4**. For a HEIC photo, click **Convert to JPEG**. Use the arrow beside it to pick another format. The converted copy is selected automatically. Drag it out or click **Save** to keep it in a folder.
+* Drop a MOV and click **Convert to MP4**. For a HEIC photo, click **Convert to JPEG**. Use the arrow beside it to pick another format. Drop selects the copy marked **In Drop**. Drag it out or click **Save MP4…** or **Save JPEG…**, choose a folder and click **Save copy**.
 * Select multiple items with Shift or Command to convert a batch. With a mixed selection, use **Convert** and pick the format under the media type you want. Other files stay untouched. With nothing selected, actions use the whole list.
 * Press Space to preview, Delete to remove or **Command–Z** to undo a list change. Drag to reorder, or use Option–Up/Down.
-* **…** holds clipboard history, workflows, settings, favorite folders and extra media actions. For other files use **Actions** at the bottom. In the editor, use **Add step** and **Save workflow** to reuse a series of actions.
-* **Control–Option–V** opens clipboard history. Enable capture in Settings only if wanted. Search by name, link or copied text. Press **Down** to select the first match, then **Command–Return** to add it to Drop. Escape clears a search. Use Pause to stop capture temporarily. In Settings, list apps to skip (names or bundle IDs, separated by commas), choose how long to keep items or delete the history. Change either global shortcut in Settings.
+* **…** holds clipboard history, workflows, settings, favorite folders and extra media actions. For other files use **Actions** at the bottom. To save a workflow, add a file and choose **… → Workflows → New workflow…**. Use **Add step** to combine actions, then **Save workflow…** to name it. To reuse it, choose **… → Workflows → your workflow → Run**.
+* **Control–Option–V** opens clipboard history. To enable capture, turn on **Save copied items on this Mac** in **Settings**. Search by name, link or copied text. Press **Down** to select the first match, then **Command–Return** to add it to Drop. Escape clears a search. Use **Pause** to stop capture temporarily. In Settings, list apps to skip (names or bundle IDs, separated by commas), choose how long to keep items or delete the history. Deleting history keeps items you added to Drop and leaves capture settings unchanged. Change either global shortcut in Settings.
 * In Shortcuts, look for **Add Files to Drop** and **Show Drop**. The Files action imports a copy. macOS may need to register the app after its first launch.
 * To share, select regular files, choose **… → Share with QR code**, choose when the link expires and click **Start sharing**. Use a trusted private LAN. The link is an unencrypted HTTP bearer link. Anyone who has it and can reach this Mac can download until expiry or **Stop sharing**. Multiple files become a ZIP. Archive folders separately. Closing the sheet stops the server.
 
 ## Storage and privacy
 
 The list persists between launches until you remove the items. Local files are references. Keep originals in place. Pasted data, Shortcuts imports and action results live inside Drop’s private working directory. Export anything you want to keep **before** removing it. One list edit can be undone. Undo never deletes an exported file. Copies are numbered on collision. A cancelled batch may leave already completed copies in the destination. Cancellation of a native operation or file copy can wait until the current step returns.
+
+If only part of a batch was saved, check the message before trying again. When Drop selects the unsaved items, press **Command–S** to save just those copies. This also works for unfinished exports from a workflow. If Drop can’t confirm a copy or you changed the selection, check the destination first to avoid duplicates.
 
 The index, workflows and generated files are under `~/Library/Application Support/local.egesuren.Drop`. History is off by default, stored locally without separate encryption and limited to 200 entries plus the chosen age limit. Marked concealed, transient and recognizable sensitive items are skipped. Detection is imperfect. Exclusions depend on the frontmost app at sampling time. Delete clipboard history separately from the list. All conversions run locally.
 

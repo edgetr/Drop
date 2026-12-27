@@ -72,7 +72,7 @@ header,
 .bottom,
 .controls,
 .mini strong,
-.slot span,
+.slot > span,
 .sample,
 .art,
 .clipboard span {
@@ -661,7 +661,7 @@ body:has(dialog[open]) {
   transition: transform 0.55s;
 }
 .mini strong,
-.slot span {
+.slot > span {
   gap: 7px;
 }
 .mini img {
@@ -681,8 +681,13 @@ body:has(dialog[open]) {
 [data-step="0"] .slot {
   border-color: #88b7df;
 }
-.slot span {
+.slot > span {
   display: none;
+}
+.slot small {
+  display: block;
+  color: var(--quiet);
+  line-height: 1.2;
 }
 .convert {
   float: right;
@@ -726,10 +731,10 @@ body:has(dialog[open]) {
   height: auto;
   display: none;
 }
-[data-step="0"] .slot span:first-child,
-[data-step="1"] .slot span:nth-child(2),
-[data-step="2"] .slot span:not(:first-child),
-[data-step="3"] .slot span:not(:first-child) {
+[data-step="0"] .slot > span:first-child,
+[data-step="1"] .slot > span:nth-child(2),
+[data-step="2"] .slot > span:not(:first-child),
+[data-step="3"] .slot > span:not(:first-child) {
   display: flex;
 }
 [data-step="0"] .sample {
@@ -741,7 +746,7 @@ body:has(dialog[open]) {
 [data-step="1"] .sample {
   animation: drop-in 0.8s ease forwards;
 }
-[data-step="1"] .slot span,
+[data-step="1"] .slot > span,
 [data-step="1"] .convert {
   animation: appear 0.35s 0.62s both;
 }
@@ -753,8 +758,8 @@ body:has(dialog[open]) {
 [data-step="2"] .sample {
   display: none;
 }
-[data-step="2"] .slot span:last-child,
-[data-step="3"] .slot span:last-child {
+[data-step="2"] .slot > span:last-child,
+[data-step="3"] .slot > span:last-child {
   background: #d7edff;
   border-radius: 4px;
   animation: appear 0.45s both;
@@ -1222,6 +1227,8 @@ body:has(dialog[open]) {
   }
   .mini {
     padding: 8px;
+    font-size: 13px;
+    line-height: 1.25;
   }
   .mini img {
     width: 20px;
@@ -1233,6 +1240,10 @@ body:has(dialog[open]) {
     margin: 6px 0;
     padding: 6px;
     min-height: 56px;
+  }
+  .slot small {
+    display: inline;
+    margin-left: 8px;
   }
   .explain {
     padding: 10px 20px 0;

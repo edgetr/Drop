@@ -31,12 +31,14 @@ struct Preferences: View {
           }
           if m.state.capture {
             TextField("Skip these apps", text: $m.state.exclusions, axis: .vertical)
-              .help("Separate app names with commas. Drop saves nothing while one is in front.")
+              .help(
+                "Separate app names or bundle IDs with commas. Drop skips a copy if a listed app is in front when it checks the clipboard."
+              )
           }
           if !m.state.history.isEmpty {
             HStack {
               if confirm {
-                Text("Delete all saved items?")
+                Text("Delete all clipboard history?")
                 Spacer()
                 Button("Cancel") { confirm = false }
                 Button("Delete", role: .destructive) {

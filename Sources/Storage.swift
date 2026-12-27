@@ -208,6 +208,29 @@ struct Vault {
 }
 
 enum Export {
+  // Only completed exclusive renames count. Keep the exact suffix, including
+  // generated workflow results that aren't on the shelf yet.
+  struct Interrupted: LocalizedError {
+    let saved: Int
+    let remaining: [URL]
+    let destination: URL
+    let cause: Error
+    var errorDescription: String? {
+      let reason: String
+      switch cause {
+      case is CancellationError: reason = "Saving cancelled."
+      case is Problem, is Unconfirmed: reason = cause.localizedDescription
+      default: reason = "Check file permissions and free space."
+      }
+      return
+        "Saved \(saved) of \(saved + remaining.count) to \(destination.lastPathComponent). \(reason)"
+    }
+  }
+  struct Unconfirmed: LocalizedError {
+    var errorDescription: String? {
+      "Couldn’t confirm the last copy. Check the destination before saving again."
+    }
+  }
   static func check(_ source: URL, _ dest: URL) throws {
     try source.require()
     guard dest.folder, fm.isWritableFile(atPath: dest.path) else {
@@ -230,7 +253,7 @@ enum Export {
         if !base.pathExtension.isEmpty { target.appendPathExtension(base.pathExtension) }
       }
       if renamex_np(temp.path, target.path, UInt32(RENAME_EXCL)) == 0 { return target }
-      if errno != EEXIST { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+      if errno != EEXIST { throw Unconfirmed() }
     }
     throw Problem("Too many copies named \(name).")
   }
