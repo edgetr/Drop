@@ -73,6 +73,9 @@ struct Entry: Identifiable, Codable, Equatable {
     }
     return storedInDrop ? "\(description) · In Drop" : description
   }
+  var historyDetail: String {
+    "\(detail(storedInDrop: false)) · \(date.formatted(date: .numeric, time: .shortened))"
+  }
   func matches(_ query: String) -> Bool {
     if title.localizedCaseInsensitiveContains(query) { return true }
     guard payload == .text || payload == .link else { return false }

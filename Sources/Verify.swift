@@ -272,6 +272,12 @@ extension App {
       m.add([unsaved])
       let pendingShelf = m.shelf
       let recent = Entry(url: note)
+      let earlier = Entry(url: note, date: recent.date.addingTimeInterval(-86400))
+      check(
+        recent.historyDetail != earlier.historyDetail
+          && recent.historyDetail.contains(size(note.bytes))
+          && recent.detail(storedInDrop: false) == earlier.detail(storedInDrop: false),
+        "Repeated clipboard files show when they were copied without changing shelf details")
       m.state.history = [recent]
       m.toggleHistory()
       m.remove([recent.id])

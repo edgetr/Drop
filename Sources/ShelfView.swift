@@ -385,7 +385,7 @@ struct PreviewSheet: View {
       } else {
         Button("Close") { m.pane = nil }.keyboardShortcut(.cancelAction)
       }
-      SheetError(m: m)
+      SheetError(message: m.message)
     }.padding().frame(width: 620, height: 500)
   }
 }
