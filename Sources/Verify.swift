@@ -663,12 +663,25 @@ extension App {
     let recipe = Recipe(destination: dest)
     try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: nested.path)
     defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: nested.path) }
+    try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: vault.base.path)
     model.run(recipe)
     await model.task?.value
+    let partial = model.message
+    model.save()  // Sheet dismissal can attempt the same index write again.
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: vault.base.path)
     check(
       model.inputs == [folder] && model.message?.contains("Saved 1 of 2") == true
         && model.message?.contains(".drop-") == false,
       "Partial save targets only unsaved rows and hides private staging paths")
+    check(
+      model.message == partial && partial?.contains("⌘S") == true
+        && partial?.components(separatedBy: "couldn’t save its library").count == 2
+        && model.notice == nil,
+      "Repeated index failures preserve the export count and safe next step")
+    check(
+      model.save() && model.message?.contains("Saved 1 of 2") == true
+        && model.message?.contains("library") == false,
+      "Repairing the index clears only the library warning")
     model.run(recipe)
     await model.task?.value
     check(
@@ -682,6 +695,20 @@ extension App {
         && Data(contentsOf: dest.appendingPathComponent("Folder/Nested/Test.png"))
           == Data(contentsOf: image)
         && model.message == nil, "Save remaining files without duplicates")
+
+    let damaged = Vault(base: try directory(root.appendingPathComponent("Unreadable")))
+    let corruptIndex = Data("broken".utf8)
+    try corruptIndex.write(to: damaged.index)
+    let readOnly = Model(damaged)
+    readOnly.message = Export.Unconfirmed().localizedDescription
+    readOnly.save()
+    readOnly.save()
+    check(
+      try Data(contentsOf: damaged.index) == corruptIndex
+        && readOnly.message?.contains("Check the destination") == true
+        && readOnly.message?.components(separatedBy: "Couldn’t open the Drop library").count == 2
+        && readOnly.message?.contains("⌘S") == false,
+      "Unreadable library keeps the unconfirmed-copy warning without suggesting retry")
 
     let target = try directory(root.appendingPathComponent("Interrupted"))
     let engine = Engine(vault: vault) { progress in

@@ -33,7 +33,20 @@ final class Model: ObservableObject {
     didSet { if oldValue != nil && pane == nil { message = nil } }
   }
   @Published var draft = Recipe()
-  @Published var message: String?
+  // Finishing a task and dismissing its sheet can both save the library.
+  // Neither write determines what was already published to another folder.
+  @Published private var actionMessage: String?
+  @Published private var libraryWarning: String?
+  var message: String? {
+    get {
+      if let actionMessage, let libraryWarning { return actionMessage + "\n\n" + libraryWarning }
+      return actionMessage ?? libraryWarning
+    }
+    set {
+      actionMessage = newValue
+      libraryWarning = nil
+    }
+  }
   struct Notice {
     let text: String
     let copies: [URL]
@@ -65,7 +78,7 @@ final class Model: ObservableObject {
       state.shelves = [single]
     } catch {
       state = State()
-      message = Self.loadFailure
+      libraryWarning = Self.loadFailure
       errorLoading = true
     }
     download.onError = { [weak self] e in self?.message = e }
@@ -107,22 +120,23 @@ final class Model: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + (copies.isEmpty ? 4 : 8), execute: work)
   }
   private static let loadFailure =
-    "Couldn’t open the Drop library. Existing data is preserved. Changes won’t be saved. Check permissions and reopen Drop."
+    "Couldn’t open the Drop library. Changes won’t persist. Save new files elsewhere before reopening Drop."
 
   @discardableResult func save() -> Bool {
     guard !errorLoading else {
-      message = Self.loadFailure
+      libraryWarning = Self.loadFailure
       return false
     }
     do {
       try vault.save(state)
+      if libraryWarning != nil { libraryWarning = nil }
       if task == nil && !download.active {
         vault.prune(
           keeping: state.shelves.flatMap(\.entries) + state.history + (undoShelf?.entries ?? []))
       }
       return true
     } catch {
-      message = "Changes haven’t been saved. Check free space and permissions before quitting Drop."
+      libraryWarning = "Drop couldn’t save its library. Check free space and permissions before quitting."
       return false
     }
   }
@@ -344,6 +358,10 @@ final class Model: ObservableObject {
       } catch let failure as Export.Interrupted {
         if editing { self.pane = nil }
         self.recover(failure, recipe: recipe, inputs: urls)
+      } catch let failure as Export.Unconfirmed {
+        // Don't leave Return bound to another run when the copy may already exist.
+        if editing { self.pane = nil }
+        self.message = failure.localizedDescription
       } catch is CancellationError {
         if editing {
           self.message = "Cancelled. You can edit the steps and try again."
@@ -352,7 +370,7 @@ final class Model: ObservableObject {
         }
       } catch {
         switch error {
-        case is Problem, is Export.Unconfirmed: self.message = error.localizedDescription
+        case is Problem: self.message = error.localizedDescription
         default:
           self.message =
             "Couldn’t finish. Check the files, permissions and free space, then try again."
@@ -381,7 +399,9 @@ final class Model: ObservableObject {
   func finished() {
     busy = ""
     task = nil
-    save()
+    if !save(), actionMessage == nil, let notice, !notice.copies.isEmpty {
+      actionMessage = notice.text + "."
+    }
   }
   func pickFolder(saving files: [URL] = [], _ callback: @escaping (URL) -> Void) {
     let p = NSOpenPanel()
