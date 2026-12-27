@@ -33,10 +33,9 @@ struct DropPrompt: View {
   private var instructions: some View {
     VStack(spacing: 4) {
       Text("Drop files here").font(.system(size: 15, weight: .semibold, design: .rounded))
-      Text("Click to browse or press ⌘V to paste").font(.callout).foregroundStyle(.secondary)
+      Text("Click or press ⌘O to browse, ⌘V to paste")
       Text("Reopen Drop from \(Image(systemName: App.menuBarSymbol)) in the menu bar")
-        .font(.callout).foregroundStyle(.secondary)
-    }
+    }.font(.callout)
   }
   private func tile(_ symbol: String, _ size: CGFloat, _ color: Color, offset: CGFloat)
     -> some View
@@ -54,6 +53,7 @@ struct ShelfView: View {
   @ObservedObject var m: Model
   @Environment(\.accessibilityReduceMotion) var reduce
   @FocusState var search: Bool
+  @State private var tableFocused = false
   var body: some View {
     let options = m.history ? [] : Conversion.options(for: m.inputs)
     VStack(spacing: 0) {
@@ -85,8 +85,12 @@ struct ShelfView: View {
       if m.history && (m.state.capture || !m.state.history.isEmpty) {
         HStack {
           TextField("Search clipboard history", text: $m.query).textFieldStyle(.roundedBorder)
+            .accessibilityLabel("Search clipboard history")
+            .accessibilityHint("Press Down Arrow to select the first result.")
             .focused($search).onChange(of: m.query) {
-              if m.history { m.selection = [] }
+              guard m.history else { return }
+              m.selection = []
+              if m.query.isEmpty { search = true }
             }
           if m.state.capture {
             Button {
@@ -97,12 +101,19 @@ struct ShelfView: View {
               Text(m.state.paused ? "Resume" : "Pause").frame(width: 56)
             }.tint(.primary)
           }
-        }.padding([.horizontal, .bottom], 10).onAppear { search = true }
+        }.padding([.horizontal, .bottom], 10)
+          .task {
+            await Task.yield()
+            search = true
+          }
       }
       ZStack {
         let empty = m.visible.isEmpty
         RoundedRectangle(cornerRadius: 14).fill(.background.opacity(0.40))
-        CollectionList(model: m)
+        CollectionList(model: m) { focused in
+          // AppKit may assign focus while SwiftUI is installing the table.
+          DispatchQueue.main.async { tableFocused = focused }
+        }
         if empty {
           if m.history {
             VStack(spacing: 12) {
@@ -123,7 +134,10 @@ struct ShelfView: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay {
-        if m.visible.isEmpty && !m.history {
+        if tableFocused && m.pane == nil {
+          RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.75), lineWidth: 2)
+            .allowsHitTesting(false).accessibilityHidden(true)
+        } else if m.visible.isEmpty && !m.history {
           RoundedRectangle(cornerRadius: 14).strokeBorder(
             .secondary.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [5, 4])
           ).allowsHitTesting(false)
@@ -132,8 +146,14 @@ struct ShelfView: View {
       .padding(.horizontal, 10)
       footer(options).padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
     }.padding(.bottom, 10).background(.ultraThinMaterial).tint(ocean)
-      .onChange(of: m.shelf.entries.count) { App.shared.fitContent() }
-      .onChange(of: m.history) { App.shared.fitContent() }
+      .onChange(of: m.shelf.entries.count) { old, new in
+        App.shared.fitContent()
+        if new > old && !m.history && m.pane == nil { App.shared.panel.focusItems() }
+      }
+      .onChange(of: m.history) {
+        App.shared.fitContent()
+        if !m.history { App.shared.panel.focusItems() }
+      }
       .animation(reduce ? nil : .easeOut(duration: 0.15), value: m.history)
       .animation(reduce ? nil : .easeOut(duration: 0.15), value: m.visible.isEmpty)
       .sheet(
@@ -187,10 +207,10 @@ struct ShelfView: View {
   @ViewBuilder private func footer(_ options: [Conversion]) -> some View {
     if !m.busy.isEmpty {
       HStack {
-        ProgressView().controlSize(.small)
+        ProgressView().controlSize(.small).accessibilityHidden(true)
         Text(m.busy).lineLimit(1)
         Spacer()
-        Button("Cancel") { m.task?.cancel() }.tint(.primary)
+        Button("Cancel") { m.task?.cancel() }.keyboardShortcut(".").tint(.primary)
       }
     } else if m.history {
       if !m.state.history.isEmpty {
@@ -198,6 +218,7 @@ struct ShelfView: View {
           Button("Copy") { m.copySelection() }.tint(.primary)
           Spacer()
           Button("Add to Drop") { m.addClipboard() }.buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: .command)
         }.disabled(m.picked.isEmpty)
       }
     } else if !m.shelf.entries.isEmpty {
@@ -221,6 +242,7 @@ struct ShelfView: View {
           saveButton
           Spacer()
           Button("Convert to \(format)") { m.convert(option, to: format) }
+            .keyboardShortcut(.return, modifiers: .command)
             .buttonStyle(.borderedProminent)
           if option.formats.count > 1 {
             Menu {

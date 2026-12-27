@@ -1,8 +1,51 @@
 import AVFoundation
 import SwiftUI
 
+/// AppKit uses white labels on an emphasized selection, even with a light accent.
+private final class ShelfRow: NSTableRowView {
+  override func drawSelection(in dirtyRect: NSRect) {
+    guard isEmphasized, let space = CGColorSpace(name: CGColorSpace.linearSRGB),
+      let rgb = NSColor.selectedContentBackgroundColor.cgColor.converted(
+        to: space, intent: .relativeColorimetric, options: nil)?.components
+    else { return super.drawSelection(in: dirtyRect) }
+    let luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    // Keep the accent hue and allow a little headroom above 4.5:1 against white.
+    guard luminance > 0.16 else { return super.drawSelection(in: dirtyRect) }
+    let scale = 0.16 / luminance
+    let components = [rgb[0] * scale, rgb[1] * scale, rgb[2] * scale, 1]
+    guard let fill = CGColor(colorSpace: space, components: components),
+      let context = NSGraphicsContext.current?.cgContext
+    else { return super.drawSelection(in: dirtyRect) }
+    context.setFillColor(fill)
+    NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 0), xRadius: 8, yRadius: 8).fill()
+  }
+}
+
 final class ShelfTable: NSTableView {
   weak var model: Model?
+  var focusChanged: (Bool) -> Void = { _ in }
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    guard let panel = window as? Floating else { return }
+    panel.table = self
+    if model?.history == false && panel.firstResponder === panel { panel.focusItems() }
+  }
+  override func becomeFirstResponder() -> Bool {
+    guard super.becomeFirstResponder() else { return false }
+    focusChanged(true)
+    return true
+  }
+  override func resignFirstResponder() -> Bool {
+    guard super.resignFirstResponder() else { return false }
+    focusChanged(false)
+    return true
+  }
+  // Handle Edit → Undo before the window's text undo manager when the table has focus.
+  @objc func undo(_ sender: Any?) { model?.undo() }
+  override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+    if item.action == #selector(undo(_:)) { return model?.availableShelfUndo != nil }
+    return super.validateUserInterfaceItem(item)
+  }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
     if numberOfRows == 0 && model?.history == false { return true }
     return super.acceptsFirstMouse(for: event)
@@ -16,8 +59,12 @@ final class ShelfTable: NSTableView {
   }
   override func keyDown(with event: NSEvent) {
     guard let model else { return }
+    guard event.modifierFlags.intersection([.command, .control]).isEmpty else {
+      return super.keyDown(with: event)
+    }
     switch event.keyCode {
-    case 49, 36: model.quickLook()
+    case 49, 36:
+      if numberOfRows == 0 && !model.history { model.browse() } else { model.quickLook() }
     case 51, 117: model.remove(model.selection)
     case 125 where event.modifierFlags.contains(.option),
       126 where event.modifierFlags.contains(.option):
@@ -70,11 +117,13 @@ enum Thumbnails {
 }
 struct CollectionList: NSViewRepresentable {
   @ObservedObject var model: Model
+  let focusChanged: (Bool) -> Void
   func makeCoordinator() -> Delegate { Delegate(model) }
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = NSScrollView()
     let table = ShelfTable()
     table.model = model
+    table.focusChanged = focusChanged
     table.headerView = nil
     table.backgroundColor = .clear
     table.rowHeight = 52
@@ -112,7 +161,7 @@ struct CollectionList: NSViewRepresentable {
     table.setAccessibilityLabel(
       prompt
         ? "Drop files here. Press Command O to choose files or Command V to paste. Reopen Drop from the stack in the menu bar."
-        : "Drop items")
+        : model.history ? "Clipboard history" : "Drop items")
     let updated = d.entries != entries
     if updated {
       d.entries = entries
@@ -138,6 +187,9 @@ struct CollectionList: NSViewRepresentable {
     init(_ model: Model) { self.model = model }
     @objc func preview() { model.quickLook() }
     func numberOfRows(in tableView: NSTableView) -> Int { entries.count }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+      ShelfRow()
+    }
     func tableViewSelectionDidChange(_ notification: Notification) {
       guard !syncing, let t = notification.object as? NSTableView else { return }
       model.selection = Set(
@@ -193,7 +245,7 @@ struct CollectionList: NSViewRepresentable {
       title.font = .systemFont(ofSize: 13, weight: .medium)
       title.lineBreakMode = .byTruncatingMiddle
       detail.font = .systemFont(ofSize: 11)
-      detail.textColor = e.url.present ? .secondaryLabelColor : .systemRed
+      if !e.url.present { detail.textColor = .systemRed }
       for v in [image, title, detail, remove] as [NSView] {
         cell.addSubview(v)
         v.translatesAutoresizingMaskIntoConstraints = false

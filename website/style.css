@@ -162,10 +162,11 @@ h1 {
 }
 .primary,
 .secondary {
-  white-space: nowrap;
-  height: 56px;
+  max-width: 100%;
+  min-height: 56px;
+  padding-block: 6px;
   gap: 8px;
-  padding: 0 24px;
+  padding-inline: 24px;
   font-size: 17px;
 }
 .primary {
@@ -438,13 +439,13 @@ summary::-webkit-details-marker {
   display: none;
 }
 summary:after {
-  content: "+";
+  content: "+" / "";
   font-size: 24px;
   line-height: 1;
   font-weight: 400;
 }
 details[open] summary:after {
-  content: "−";
+  content: "−" / "";
 }
 details[open] summary,
 summary:hover {
@@ -577,7 +578,7 @@ details p {
 }
 footer {
   padding: 92px 24px 72px;
-  background: url(coast.webp) center 73% / cover;
+  background: linear-gradient(transparent 45%, #ffffffb3), url(coast.webp) center 73% / cover;
   text-align: center;
 }
 footer img {
@@ -617,6 +618,10 @@ dialog {
   box-shadow: var(--shadow);
   border-radius: 26px;
   color: var(--ink);
+}
+dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 dialog::backdrop {
   background: #05142f73;
@@ -808,6 +813,12 @@ body:has(dialog[open]) {
 .explain {
   display: grid;
   padding: 27px 30px 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.explain:focus-visible {
+  outline: 3px solid #034fa8;
+  outline-offset: -4px;
 }
 .explain > div {
   grid-area: 1 / 1;
@@ -825,6 +836,7 @@ body:has(dialog[open]) {
 }
 .controls {
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 16px 28px 24px;
   font-weight: 550;
@@ -922,9 +934,9 @@ body:has(dialog[open]) {
   }
   .primary,
   .secondary {
-    height: 51px;
+    min-height: 51px;
     font-size: 16px;
-    padding: 0 20px;
+    padding-inline: 20px;
   }
   .trail {
     display: none;
@@ -1001,9 +1013,9 @@ body:has(dialog[open]) {
   .primary,
   .secondary {
     font-size: 14px;
-    padding: 0 15px;
+    padding-inline: 15px;
     gap: 6px;
-    height: 48px;
+    min-height: 48px;
   }
   .primary svg {
     width: 17px;
@@ -1097,9 +1109,19 @@ body:has(dialog[open]) {
   }
 }
 @media (max-width: 370px) {
+  .controls {
+    gap: 6px;
+  }
+  .controls button {
+    padding-inline: 6px;
+  }
+  .controls span {
+    flex: 1;
+    text-align: center;
+  }
   .primary,
   .secondary {
-    padding: 0 10px;
+    padding-inline: 10px;
     gap: 4px;
   }
   .actions {
@@ -1135,7 +1157,7 @@ body:has(dialog[open]) {
     flex-direction: column;
   }
   .actions :is(.primary, .secondary) {
-    width: 188px;
+    min-width: min(188px, 100%);
   }
   .secondary svg {
     display: block;
@@ -1224,5 +1246,16 @@ body:has(dialog[open]) {
   }
   .controls {
     padding-block: 4px 8px;
+  }
+}
+/* At high zoom, keep the instructions and navigation together without the decorative scene. */
+@media (max-width: 479px) and (max-height: 500px), (max-height: 300px) {
+  .stage {
+    display: none;
+  }
+  .close {
+    position: static;
+    justify-self: end;
+    margin: 8px 12px 0;
   }
 }

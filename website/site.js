@@ -1,9 +1,9 @@
 const dialog = document.querySelector("dialog");
 const steps = [
-  ["Bring up Drop", "Open Drop from Applications. To bring it back, click the stack in the menu bar or shake a file as you drag it."],
-  ["Add the video", "Release the file over Drop. You can add more files from other folders."],
-  ["Convert to MP4", "Click Convert to MP4. Drop selects the new copy and keeps your MOV unchanged."],
-  ["Save the copy", "Drag the MP4 into a folder or click Save MP4 and choose where to save it."],
+  ["Bring up Drop", "Open Drop from Applications. Bring it back with Control–Option–D or the stack in the menu bar."],
+  ["Add the video", "Drag your MOV into Drop or press ⌘O to choose it. Use the arrow keys to select a file."],
+  ["Convert to MP4", "Click Convert to MP4 or press ⌘Return. Drop selects the MP4 and keeps your MOV unchanged."],
+  ["Save the copy", "Drag the MP4 into a folder, or choose a folder with Save MP4 or ⌘S."],
 ];
 // Let the longest step size the walkthrough, even after text reflows.
 const explanation = dialog.querySelector(".explain");
@@ -12,12 +12,20 @@ const panels = steps.map(([title, description], index) => {
   const heading = document.createElement("h2");
   const body = document.createElement("p");
   heading.id = "demo-title-" + index;
+  body.id = "demo-description-" + index;
   heading.textContent = title;
   body.textContent = description;
   panel.append(heading, body);
   return panel;
 });
 explanation.replaceChildren(...panels);
+// Some browsers skip scrollable regions when tabbing. Add a stop only when text overflows.
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => {
+    if (explanation.scrollHeight > explanation.clientHeight) explanation.tabIndex = 0;
+    else explanation.removeAttribute("tabindex");
+  }).observe(explanation);
+}
 let step = 0;
 function display(index) {
   step = index;
@@ -26,6 +34,8 @@ function display(index) {
     panel.inert = i !== index;
   });
   dialog.setAttribute("aria-labelledby", "demo-title-" + index);
+  dialog.setAttribute("aria-describedby", "demo-description-" + index);
+  explanation.scrollTop = 0;
   dialog.querySelector(".sample span").textContent = index === 3 ? "Sunset.mp4" : "Sunset.mov";
   dialog.querySelector(".convert").textContent = index >= 2 ? "Save MP4…" : "Convert to MP4";
   dialog.querySelector(".controls span").textContent = index + 1 + " of " + steps.length;
@@ -44,7 +54,6 @@ document.querySelectorAll("[data-demo]").forEach((button) => {
   button.addEventListener("click", () => {
     display(0);
     dialog.showModal();
-    dialog.querySelector(".next").focus({ preventScroll: true });
   });
 });
 dialog.querySelector(".close").onclick = () => dialog.close();

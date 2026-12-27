@@ -17,6 +17,7 @@ struct Editor: View {
     VStack(alignment: .leading, spacing: 20) {
       HStack(alignment: .firstTextBaseline) {
         Text(steps.count == 1 ? steps[0].action.title : "Workflow").font(.title2.bold())
+          .accessibilityAddTraits(.isHeader)
           .help(steps.count == 1 ? steps[0].action.tip : "")
         Spacer()
         if m.inputs.count > 1 {
@@ -31,12 +32,16 @@ struct Editor: View {
                 if steps.count > 1 {
                   HStack {
                     Text(s.action.title).font(.headline).help(s.action.tip)
+                      .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if let i = steps.firstIndex(where: { $0.id == s.id }) {
+                      let step = "step \(i + 1), \(s.action.title)"
                       if i > 0 {
                         Glyph("arrow.up", "Move earlier") { m.draft.steps.swapAt(i - 1, i) }
+                          .accessibilityLabel("Move earlier, \(step)")
                       }
                       Glyph("minus.circle", "Remove step") { m.draft.steps.remove(at: i) }
+                        .accessibilityLabel("Remove \(step)")
                     }
                   }
                 }
@@ -79,6 +84,7 @@ struct Editor: View {
             }
             Button("Choose folder…") { m.pickFolder { m.draft.destination = $0 } }
           }.fixedSize().help(m.draft.destination?.shortPath ?? "")
+            .accessibilityLabel("Save to \(m.draft.destination?.shortPath ?? "Drop")")
         }
         if naming {
           OptionRow("Workflow name") {
@@ -165,7 +171,7 @@ struct Options: View {
     VStack(alignment: .leading, spacing: 10) {
       if previews {
         ZStack {
-          if let preview = file.preview { picture(preview) }
+          if let preview = file.preview { picture(preview).accessibilityHidden(true) }
           if file.unavailable { Text("Preview unavailable").foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity).frame(height: 174)
       }
@@ -212,7 +218,10 @@ struct Options: View {
       }
     }
     switch step.action {
-    case .resize: OptionRow("Long edge (px)") { TextField("Long edge", text: $step.value) }
+    case .resize:
+      OptionRow("Long edge (px)") {
+        TextField("Long edge", text: $step.value).accessibilityLabel("Long edge in pixels")
+      }
     case .redact:
       HStack {
         percent("Left (%)", $step.box.origin.x)
@@ -223,6 +232,7 @@ struct Options: View {
     case .compress, .reduce:
       OptionRow("Quality") {
         Slider(value: $step.quality, in: 0.1...1).tint(ocean).accessibilityLabel("Quality")
+          .accessibilityValue("\(Int(step.quality * 100))%")
         Text("\(Int(step.quality*100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
       }
       if step.action == .compress && url != nil {
@@ -231,21 +241,26 @@ struct Options: View {
     case .trim, .gif:
       OptionRow("Start (s)") {
         TextField("Start", value: $step.start, format: .number).frame(width: 70)
+          .accessibilityLabel("Start in seconds")
         if url != nil {
           Slider(value: $step.start, in: 0...max(file.seconds, 0.01)).tint(ocean)
             .disabled(file.seconds == 0)
             .accessibilityLabel("Start")
+            .accessibilityValue("\(step.start, format: .number.precision(.fractionLength(0...2))) seconds")
           Text("\(file.seconds, format: .number.precision(.fractionLength(2))) s").monospacedDigit()
             .help("Length of the original")
         }
       }
       OptionRow("Length (s)") {
         TextField("Length", value: $step.duration, format: .number).frame(width: 70)
+          .accessibilityLabel("Length in seconds")
       }
-    case .rename: OptionRow("Name") { TextField("Name", text: $step.value) }
+    case .rename:
+      OptionRow("Name") { TextField("Name", text: $step.value).accessibilityLabel("Name") }
     case .pages:
-      OptionRow("Pages") { TextField("Pages", text: $step.value, prompt: Text("1-3,5")) }
-        .help("Separate pages and ranges with commas, such as 1-3,5.")
+      OptionRow("Pages") {
+        TextField("Pages", text: $step.value, prompt: Text("1-3,5")).accessibilityLabel("Pages")
+      }.help("Separate pages and ranges with commas, such as 1-3,5.")
     case .speech: language("Language", $step.value)
     case .translate:
       language("From", $step.value)
@@ -371,6 +386,7 @@ struct Options: View {
           get: { Double(binding.wrappedValue * 100) },
           set: { binding.wrappedValue = CGFloat(min(100, max(0, $0)) / 100) }),
         format: .number.precision(.fractionLength(0...1)))
+        .accessibilityLabel(title)
     }
   }
 }

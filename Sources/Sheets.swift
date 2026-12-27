@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 
 struct Preferences: View {
@@ -55,7 +56,7 @@ struct Preferences: View {
               Spacer()
               Glyph("minus.circle", "Remove folder") {
                 m.state.destinations.removeAll { $0 == url }
-              }
+              }.accessibilityLabel("Remove folder \(url.shortPath)")
             }
           }
           Button("Add folder…") {
@@ -98,6 +99,7 @@ struct SheetError: View {
     if let message = m.message {
       Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: message, initial: true) { AccessibilityNotification.Announcement(message).post() }
     }
   }
 }
@@ -108,7 +110,7 @@ struct ShareSheet: View {
   @State private var copiedLink: String?
   var body: some View {
     VStack(spacing: 16) {
-      Text("Share with QR code").font(.title2.bold())
+      Text("Share with QR code").font(.title2.bold()).accessibilityAddTraits(.isHeader)
       if let link = d.link {
         if let code = try? qrImage(link) {
           Image(code, scale: 1, label: Text("QR code")).resizable().interpolation(.none).frame(
@@ -149,6 +151,7 @@ struct ShareSheet: View {
             m.change = board.changeCount
             m.message = nil
             copiedLink = link
+            AccessibilityNotification.Announcement("Link copied").post()
           }.buttonStyle(.borderedProminent)
             .task(id: copiedLink) {
               guard copiedLink != nil else { return }
@@ -161,5 +164,12 @@ struct ShareSheet: View {
         }
       }
     }.padding(24).frame(width: 376)
+      .onChange(of: d.link) { previous, link in
+        if link != nil {
+          AccessibilityNotification.Announcement("Sharing started. Copy link is available.").post()
+        } else if previous != nil && m.pane == .share && d.expires <= Date() {
+          AccessibilityNotification.Announcement("Sharing expired.").post()
+        }
+      }
   }
 }
