@@ -10,6 +10,16 @@ const asset = (version) => ({
   name: `Drop-${version}.dmg`,
   browser_download_url: `https://github.com/edgetr/Drop/releases/download/v${version}/Drop-${version}.dmg`,
 });
+// These are also the only download destinations when JavaScript is unavailable.
+const page = readFileSync(new URL("../website/index.html", import.meta.url), "utf8");
+const hrefs = Array.from(page.matchAll(/<a class="primary" href="([^"]+)"/g), (match) => match[1]);
+assert.equal(hrefs.length, 2, "hero and footer downloads");
+const version = hrefs[0].match(/\/v(\d+(?:\.\d+)+)\//)?.[1];
+assert.ok(version, "versioned installer");
+assert.deepEqual(hrefs, [asset(version).browser_download_url, asset(version).browser_download_url]);
+console.log("PASS both downloads point to the same Drop installer");
+
+// Keep the numeric ordering fixture stable as the website's pinned version advances.
 const pinned = asset("1.8").browser_download_url;
 const newer = asset("1.10");
 for (const [name, reply, expected = pinned] of [
