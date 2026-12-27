@@ -40,6 +40,12 @@ final class ShelfTable: NSTableView {
     focusChanged(false)
     return true
   }
+  // Handle Edit → Undo before the window's text undo manager when the table has focus.
+  @objc func undo(_ sender: Any?) { model?.undo() }
+  override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+    if item.action == #selector(undo(_:)) { return model?.availableShelfUndo != nil }
+    return super.validateUserInterfaceItem(item)
+  }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
     if numberOfRows == 0 && model?.history == false { return true }
     return super.acceptsFirstMouse(for: event)

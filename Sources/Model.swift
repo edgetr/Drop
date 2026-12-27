@@ -37,6 +37,8 @@ final class Model: ObservableObject {
   @Published var notice: Notice?
   @Published var busy = ""
   @Published var undoShelf: Shelf?
+  // Keep the snapshot for Back to Drop, but never apply it to a history action.
+  var availableShelfUndo: Shelf? { history ? nil : undoShelf }
   @Published var previewIndex = 0
   let download = Download()
   var task: Task<Void, Never>?
@@ -165,10 +167,9 @@ final class Model: ObservableObject {
     save()
   }
   func undo() {
-    guard let previous = undoShelf else { return }
+    guard let previous = availableShelfUndo else { return }
     notice = nil
     shelf = previous
-    history = false
     selection = []
     undoShelf = nil
     save()

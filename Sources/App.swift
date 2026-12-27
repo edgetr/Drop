@@ -172,7 +172,7 @@ final class App: NSObject, NSApplicationDelegate {
         return nil
       }
       if modifiers == .command, event.charactersIgnoringModifiers == "z",
-        !(self.panel.firstResponder is NSTextView), self.model.undoShelf != nil
+        !(self.panel.firstResponder is NSTextView), self.model.availableShelfUndo != nil
       {
         self.model.undo()
         return nil

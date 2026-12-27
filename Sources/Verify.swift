@@ -268,6 +268,27 @@ extension App {
       check(m.undoShelf == original, "Dropping back in place preserves Undo")
       m.undo()
       check(m.shelf == original, "Undo reorder")
+      let unsaved = try m.vault.create(Data("Shelf only".utf8), name: "Shelf.txt")
+      m.add([unsaved])
+      let pendingShelf = m.shelf
+      let recent = Entry(url: note)
+      m.state.history = [recent]
+      m.toggleHistory()
+      m.remove([recent.id])
+      let undoItem = NSMenuItem(title: "Undo", action: #selector(undo(_:)), keyEquivalent: "z")
+      check(
+        panel.table?.validateUserInterfaceItem(undoItem) == false,
+        "History disables the shelf Undo menu item")
+      undo(undoItem)
+      check(
+        m.history && m.state.history.isEmpty && m.shelf == pendingShelf && m.undoShelf == original
+          && unsaved.url.present,
+        "Undo after deleting history preserves the hidden shelf and its unsaved copy")
+      if m.history { m.toggleHistory() }
+      check(
+        panel.table?.validateUserInterfaceItem(undoItem) == true, "Back to Drop restores shelf Undo")
+      panel.table?.undo(undoItem)
+      check(m.shelf == original && m.undoShelf == nil, "Undo the pending change after returning")
       m.remove(Set(m.shelf.entries.map(\.id)))
       m.state.capture = true
       m.monitor(board, source: "Test")
