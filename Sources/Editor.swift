@@ -84,7 +84,9 @@ struct Editor: View {
               Button(d.shortPath) { m.draft.destination = d }
             }
             Button("Choose folder…") { m.pickFolder { m.draft.destination = $0 } }
-          }.fixedSize().help(m.draft.destination?.shortPath ?? "")
+          }.lineLimit(1).truncationMode(.middle)
+            .fixedSize(horizontal: m.draft.destination == nil, vertical: true)
+            .help(m.draft.destination?.shortPath ?? "")
             .accessibilityLabel("Save to \(m.draft.destination?.shortPath ?? "Drop")")
         }
         if naming {
@@ -99,7 +101,7 @@ struct Editor: View {
           }
         }
       }.disabled(m.task != nil)
-      SheetError(m: m)
+      SheetError(message: m.message)
       HStack {
         Button("Cancel") {
           if let task = m.task {
@@ -243,9 +245,10 @@ struct Options: View {
       }
     case .compress, .reduce:
       OptionRow("Quality") {
+        let quality = step.quality.formatted(.percent.precision(.fractionLength(0)))
         Slider(value: $step.quality, in: 0.1...1).tint(ocean).accessibilityLabel("Quality")
-          .accessibilityValue("\(Int(step.quality * 100))%")
-        Text("\(Int(step.quality*100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+          .accessibilityValue(quality)
+        Text(quality).monospacedDigit().fixedSize().frame(minWidth: 40, alignment: .trailing)
       }
       if step.action == .compress && url != nil {
         OptionRow(batch ? "First image" : "File size") { Text(file.estimate).monospacedDigit() }

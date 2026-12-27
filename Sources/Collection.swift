@@ -203,7 +203,8 @@ struct CollectionList: NSViewRepresentable {
       let image = NSImageView()
       let title = NSTextField(labelWithString: e.title)
       let storedInDrop = !model.history && e.url.under(model.vault.store)
-      let detail = NSTextField(labelWithString: e.detail(storedInDrop: storedInDrop))
+      let detail = NSTextField(
+        labelWithString: model.history ? e.historyDetail : e.detail(storedInDrop: storedInDrop))
       let remove = NSButton(
         image: NSImage(
           systemSymbolName: "xmark.circle", accessibilityDescription: "Remove \(e.title)")!,

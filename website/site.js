@@ -1,8 +1,8 @@
 const dialog = document.querySelector("dialog");
 const steps = [
   ["Bring up Drop", "Open Drop from Applications. Bring it back with Control–Option–D or the stack in the menu bar."],
-  ["Add the video", "Drag your MOV into Drop or press ⌘O to choose it. Use the arrow keys to select a file."],
-  ["Convert to MP4", "Click Convert to MP4 or press ⌘Return. Drop selects the copy marked “In Drop”. Your MOV is unchanged."],
+  ["Convert to MP4", "Drag a MOV into Drop or press ⌘O. Select it with the arrow keys, then click Convert to MP4 or press ⌘Return."],
+  ["Find the MP4 copy", "Drop selects Sunset.mp4 and marks it “In Drop”. The original Sunset.mov stays unchanged."],
   ["Save the copy", "Drag the MP4 into a folder, or click Save MP4… (⌘S), choose a folder and click Save copy."],
 ];
 // Let the longest step size the walkthrough, even after text reflows.

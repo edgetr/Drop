@@ -73,7 +73,7 @@ struct Preferences: View {
         } action: { _, new in
           height = new
         }.frame(height: min(height, 560))
-      SheetError(m: m).padding(.horizontal)
+      SheetError(message: m.message).padding(.horizontal)
       HStack {
         Text(
           "Drop "
@@ -96,9 +96,9 @@ struct Preferences: View {
 }
 /// Errors raised while a sheet is open appear inside it instead of in a second dialog.
 struct SheetError: View {
-  @ObservedObject var m: Model
+  let message: String?
   var body: some View {
-    if let message = m.message {
+    if let message {
       Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: message, initial: true) { AccessibilityNotification.Announcement(message).post() }
@@ -110,6 +110,8 @@ struct ShareSheet: View {
   @ObservedObject var d: Download
   @State var minutes = 5
   @State private var copiedLink: String?
+  @State private var copyError: String?
+  @State private var expired = false
   var body: some View {
     VStack(spacing: 16) {
       Text("Share with QR code").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -119,13 +121,16 @@ struct ShareSheet: View {
             width: 216, height: 216)
         }
         Text(link).font(.caption.monospaced()).textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
         HStack {
           Text("Expires in")
           Text(d.expires, style: .timer).monospacedDigit().fixedSize()
         }
+        SheetError(message: copyError)
       } else if d.active || m.task != nil {
         ProgressView("Preparing download…")
       } else {
+        if expired { Text("Sharing expired.").font(.headline) }
         Text(m.picked.map { $0.title }.joined(separator: ", ")).lineLimit(4)
         Text(
           "Anyone on your network who has the link can download \(m.picked.count == 1 ? "this file" : "these files"). The connection isn’t encrypted, so only share on a network you trust."
@@ -134,7 +139,7 @@ struct ShareSheet: View {
           ForEach([1, 5, 10, 30], id: \.self) { n in Text("\(n) min") }
         }.fixedSize().tint(.primary)
       }
-      SheetError(m: m)
+      SheetError(message: m.message)
       HStack {
         Button(d.active ? "Stop sharing" : "Close") {
           if !d.active { m.task?.cancel() }
@@ -147,11 +152,11 @@ struct ShareSheet: View {
             board.clearContents()
             guard board.setString(link, forType: .string) else {
               copiedLink = nil
-              m.message = "Couldn’t copy the link. Select the address above and try again."
+              copyError = "Couldn’t copy the link. Select the address above and try again."
               return
             }
             m.change = board.changeCount
-            m.message = nil
+            copyError = nil
             copiedLink = link
             AccessibilityNotification.Announcement("Link copied").post()
           }.buttonStyle(.borderedProminent)
@@ -161,15 +166,20 @@ struct ShareSheet: View {
               if !Task.isCancelled { copiedLink = nil }
             }
         } else if !d.active && m.task == nil {
-          Button("Start sharing") { m.run(Recipe(), shareSeconds: Double(minutes * 60)) }
-            .buttonStyle(.borderedProminent)
+          Button("Start sharing") {
+            expired = false
+            m.run(Recipe(), shareSeconds: Double(minutes * 60))
+          }.buttonStyle(.borderedProminent)
         }
       }
     }.padding(24).frame(width: 376)
       .onChange(of: d.link) { previous, link in
+        copyError = nil
+        copiedLink = nil
         if link != nil {
           AccessibilityNotification.Announcement("Sharing started. Copy link is available.").post()
         } else if previous != nil && m.pane == .share && d.expires <= Date() {
+          expired = true
           AccessibilityNotification.Announcement("Sharing expired.").post()
         }
       }
