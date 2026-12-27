@@ -30,6 +30,8 @@ Starting with 1.2, the official app is Developer ID signed and notarized. It use
 
 The list persists between launches until you remove the items. Local files are references. Keep originals in place. Pasted data, Shortcuts imports and action results live inside Drop’s private working directory. Export anything you want to keep **before** removing it. One list edit can be undone. Undo never deletes an exported file. Copies are numbered on collision. A cancelled batch may leave already completed copies in the destination. Cancellation of a native operation or file copy can wait until the current step returns.
 
+If only part of a batch was saved, check the message before trying again. When Drop selects the unsaved items, press **Command–S** to save just those copies. This also works for unfinished exports from a workflow. If Drop can’t confirm a copy or you changed the selection, check the destination first to avoid duplicates.
+
 The index, workflows and generated files are under `~/Library/Application Support/local.egesuren.Drop`. History is off by default, stored locally without separate encryption and limited to 200 entries plus the chosen age limit. Marked concealed, transient and recognizable sensitive items are skipped. Detection is imperfect. Exclusions depend on the frontmost app at sampling time. Delete clipboard history separately from the list. All conversions run locally.
 
 ## Format notes

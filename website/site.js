@@ -100,9 +100,15 @@ if (location.protocol === "https:") {
   fetch("https://api.github.com/repos/edgetr/Drop/releases/latest", { credentials: "omit" })
     .then((response) => (response.ok ? response.json() : null))
     .then((release) => {
-      const dmg = release?.assets?.find((asset) => /^Drop-[\d.]+\.dmg$/.test(asset.name));
-      if (dmg?.browser_download_url.startsWith("https://github.com/edgetr/Drop/releases/download/")) {
-        document.querySelectorAll("a.primary").forEach((link) => (link.href = dmg.browser_download_url));
+      const links = document.querySelectorAll("a.primary");
+      const pinned = links[0]?.href.match(/\/Drop-(\d+(?:\.\d+)+)\.dmg$/)?.[1];
+      const version = release?.tag_name?.match(/^v(\d+(?:\.\d+)+)$/)?.[1];
+      // A cached reply can predate the site. Only upgrade to a complete, matching disk image.
+      if (!pinned || !version || version.localeCompare(pinned, "en", { numeric: true }) <= 0) return;
+      const name = `Drop-${version}.dmg`;
+      const url = `https://github.com/edgetr/Drop/releases/download/v${version}/${name}`;
+      if (release.assets?.some((asset) => asset?.name === name && asset.browser_download_url === url)) {
+        links.forEach((link) => (link.href = url));
       }
     })
     .catch(() => {});

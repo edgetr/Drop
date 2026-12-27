@@ -5,17 +5,16 @@ import Speech
 func execute(_ binary: URL, _ args: [String], cwd: URL? = nil) async throws {
   try Task.checkCancellation()
   let p = Process()
-  let pipe = Pipe()
   p.executableURL = binary
   p.arguments = args
   p.currentDirectoryURL = cwd
   p.standardInput = FileHandle.nullDevice
   p.standardOutput = FileHandle.nullDevice
-  p.standardError = pipe
+  // Codec diagnostics can include full paths and private file contents.
+  p.standardError = FileHandle.nullDevice
   let (exit, exited) = AsyncStream.makeStream(of: Void.self)
   p.terminationHandler = { _ in exited.finish() }
   try p.run()
-  let reader = Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }
   await withTaskCancellationHandler {
     for await _ in exit {}
   } onCancel: {
@@ -24,9 +23,7 @@ func execute(_ binary: URL, _ args: [String], cwd: URL? = nil) async throws {
   }
   p.waitUntilExit()
   try Task.checkCancellation()
-  let message = String(decoding: await reader.value, as: UTF8.self)
   if p.terminationStatus != 0 {
-    NSLog("%@ failed: %@", binary.lastPathComponent, String(message.suffix(460)))
     throw Problem("Couldn’t process this file. Check its format and your free disk space.")
   }
 }

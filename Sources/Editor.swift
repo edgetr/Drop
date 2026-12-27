@@ -75,6 +75,7 @@ struct Editor: View {
           height = $0
         }
       }.frame(height: min(height, 380)).scrollBounceBehavior(.basedOnSize).padding(-4)
+        .disabled(m.task != nil)
       VStack(spacing: 10) {
         OptionRow("Save to") {
           Menu(m.draft.destination?.lastPathComponent ?? "Drop") {
@@ -97,14 +98,24 @@ struct Editor: View {
               }
           }
         }
-      }
+      }.disabled(m.task != nil)
       SheetError(m: m)
       HStack {
         Button("Cancel") {
-          if naming { naming = false } else { m.pane = nil }
+          if let task = m.task {
+            task.cancel()
+          } else if naming {
+            naming = false
+            m.message = nil
+          } else {
+            m.pane = nil
+          }
         }.keyboardShortcut(.cancelAction)
         Spacer()
-        if naming {
+        if m.task != nil {
+          ProgressView().controlSize(.small).accessibilityHidden(true)
+          Text(m.busy).lineLimit(1)
+        } else if naming {
           Button("Save workflow") { m.saveDraft() }
             .keyboardShortcut(.defaultAction)
             .disabled(
@@ -123,6 +134,7 @@ struct Editor: View {
         }
       }
     }.padding(20).frame(width: 466).tint(.primary)
+      .interactiveDismissDisabled(m.task != nil)
   }
 }
 /// One labelled control, aligned with the rows above and below it.

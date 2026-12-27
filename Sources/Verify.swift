@@ -377,6 +377,24 @@ extension App {
       m.clearHistory()
       await m.capturing?.value
       check(m.state.history.isEmpty, "Clearing history drops an unfinished capture")
+      for pause in [true, false] {
+        board.clearContents()
+        board.setData(try Data(contentsOf: img), forType: .png)
+        m.monitor(board, source: "Test")
+        let capture = m.capturing
+        if pause {
+          m.state.paused = true
+          m.state.paused = false
+        } else {
+          m.state.capture = false
+          m.state.capture = true
+        }
+        await capture?.value
+        let stored = try m.vault.load()
+        check(
+          capture != nil && stored.history.isEmpty && m.state.history.isEmpty,
+          "Ignore pending capture after " + (pause ? "pause and resume" : "disable and enable"))
+      }
       m.state.capture = false
 
       let edited = input.appendingPathComponent("Edited.png")
@@ -430,6 +448,7 @@ extension App {
         check(false, "Denied export")
       } catch { check(!blocked.appendingPathComponent("Coast.png").present, "Denied export") }
       try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blocked.path)
+      try await verifyRecovery(root, note, img, check)
       let stale = try m.vault.newFolder()
       try Data([1, 2]).write(to: stale.appendingPathComponent("unfinished.mov"))
       m.save()
@@ -598,5 +617,88 @@ extension App {
     } catch { record("FAIL " + String(describing: error)) }
     // Quit from the run loop as the menu does. Inside this task, nothing else could finish first.
     NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+  }
+
+  @MainActor private func verifyRecovery(
+    _ root: URL, _ note: URL, _ image: URL, _ check: (Bool, String) -> Void
+  ) async throws {
+    let vault = Vault(base: root.appendingPathComponent("Recovery"))
+    let model = Model(vault)
+    model.add([Entry(url: note)])
+    model.edit(.rename)
+    model.draft.name = "Trip"
+    model.draft.steps[0].value = "Trip/2026"
+    let draft = model.draft
+    try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: vault.base.path)
+    for _ in 1...2 { model.saveDraft() }
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: vault.base.path)
+    check(
+      try vault.load().recipes.isEmpty && model.state.recipes.isEmpty && model.notice == nil
+        && model.pane == .editor && model.draft == draft && model.message != nil,
+      "Rejected workflow save keeps draft and never reports success")
+    model.saveDraft()
+    check(
+      try vault.load().recipes == [draft] && model.pane == nil && model.message == nil,
+      "Saving after repair creates one workflow")
+    model.pane = .editor
+    model.run(draft)
+    await model.task?.value
+    check(
+      model.pane == .editor && model.draft == draft && model.message != nil && model.busy.isEmpty,
+      "Failed run keeps the editable workflow")
+    model.draft.steps[0].value = "Trip"
+    model.run(model.draft)
+    model.run(model.draft)
+    await model.task?.value
+    check(
+      try vault.load().shelves[0].entries.map(\.title) == ["Notes.txt", "Trip 001.txt"]
+        && model.message == nil && model.pane == nil,
+      "Correct and submit twice for one result")
+
+    let dest = try directory(root.appendingPathComponent("Partial"))
+    let folder = try directory(root.appendingPathComponent("Folder"))
+    let nested = try directory(folder.appendingPathComponent("Nested"))
+    try fm.copyItem(at: image, to: nested.appendingPathComponent("Test.png"))
+    model.add([Entry(url: note), Entry(url: folder)])
+    let recipe = Recipe(destination: dest)
+    try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: nested.path)
+    defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: nested.path) }
+    model.run(recipe)
+    await model.task?.value
+    check(
+      model.inputs == [folder] && model.message?.contains("Saved 1 of 2") == true
+        && model.message?.contains(".drop-") == false,
+      "Partial save targets only unsaved rows and hides private staging paths")
+    model.run(recipe)
+    await model.task?.value
+    check(
+      try fm.contentsOfDirectory(atPath: dest.path) == ["Notes.txt"] && model.inputs == [folder],
+      "Second failure leaves one copy and no staging files")
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: nested.path)
+    model.run(recipe)
+    await model.task?.value
+    check(
+      try fm.contentsOfDirectory(atPath: dest.path).sorted() == ["Folder", "Notes.txt"]
+        && Data(contentsOf: dest.appendingPathComponent("Folder/Nested/Test.png"))
+          == Data(contentsOf: image)
+        && model.message == nil, "Save remaining files without duplicates")
+
+    let target = try directory(root.appendingPathComponent("Interrupted"))
+    let engine = Engine(vault: vault) { progress in
+      if progress == "Saving 2 of 2" { withUnsafeCurrentTask { $0?.cancel() } }
+    }
+    let job = Task {
+      try await engine.run(Recipe(steps: [Step(.rename)], destination: target), [note, image])
+    }
+    do {
+      _ = try await job.value
+      check(false, "Cancellation after first publish")
+    } catch let failure as Export.Interrupted {
+      check(
+        try fm.contentsOfDirectory(atPath: target.path) == ["Batch 001.txt"]
+          && failure.saved == 1 && failure.cause is CancellationError
+          && failure.remaining.map(\.lastPathComponent) == ["Batch 002.png"]
+          && failure.remaining[0].present, "Cancellation after first publish")
+    }
   }
 }

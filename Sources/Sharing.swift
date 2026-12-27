@@ -53,9 +53,11 @@ final class Download: ObservableObject {
       switch state {
       case .ready:
         if let port = server.port { self.link = "http://\(address):\(port.rawValue)\(path)" }
-      case .failed(let error), .waiting(let error):
+      case .failed, .waiting:
         self.stop()
-        self.onError(error.localizedDescription)
+        self.onError(
+          "Sharing stopped. Check your private network and Local Network permission, then try again."
+        )
       default: break
       }
     }
@@ -158,6 +160,7 @@ final class Download: ObservableObject {
 extension Engine {
   func snapshot(_ urls: [URL]) async throws -> URL {
     for f in urls {
+      try f.require()
       let v = try f.resourceValues(forKeys: [
         .isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey,
       ])
