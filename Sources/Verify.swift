@@ -368,7 +368,12 @@ extension App {
       m.trimHistory()
       check(m.state.history.count == n - 1, "Retention")
       m.add([Entry(url: note)])
+      let shelfBeforeClearing = m.shelf
       m.clearHistory()
+      let cleared = try m.vault.load()
+      check(
+        cleared.history.isEmpty && cleared.capture && cleared.shelves == [shelfBeforeClearing],
+        "Deleting clipboard history preserves the saved shelf and keeps capture enabled")
       check(m.inputs == [note] && m.state.history.isEmpty, "Clearing history keeps shelf selection")
       check(m.shelf.entries.first?.url.present == true, "Clearing history keeps shelf copy")
       board.clearContents()
