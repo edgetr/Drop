@@ -73,7 +73,7 @@ extension Engine {
     ]
     let segment = s.action == .trim || s.action == .gif
     if segment {
-      guard s.start >= 0, s.start.isFinite, s.duration > 0, s.duration.isFinite else {
+      guard s.validSegment else {
         throw Problem("Choose a positive duration and a valid start.")
       }
       a += ["-ss", String(s.start)]

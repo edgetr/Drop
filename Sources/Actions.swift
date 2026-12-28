@@ -55,6 +55,7 @@ enum Action: String, CaseIterable, Codable, Identifiable {
   }
   func accepts(_ url: URL) -> Bool { accepts(FileKind(url)) }
   func accepts(_ kind: FileKind) -> Bool {
+    if kind.folder { return group == "Files" }
     let type = kind.type
     let movie = type.conforms(to: .movie) || ["mkv", "webm", "avi", "m4v"].contains(kind.ext)
     let sound = type.conforms(to: .audio) || ["flac", "ogg", "opus"].contains(kind.ext)
@@ -116,6 +117,17 @@ struct Step: Codable, Equatable, Identifiable {
   var value = "", target = "tr"
   var quality = 0.76, start = 0.0, duration = 5.0
   var box = CGRect(x: 0.2, y: 0.37, width: 0.6, height: 0.22)
+  var renamePrefix: String? {
+    let prefix = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !prefix.isEmpty, !prefix.hasPrefix("."), !prefix.contains(":"), !prefix.contains("/")
+    else { return nil }
+    return prefix
+  }
+  var resizeEdge: Int? {
+    guard let edge = Int(value), (1...16000).contains(edge) else { return nil }
+    return edge
+  }
+  var validSegment: Bool { start >= 0 && start.isFinite && duration > 0 && duration.isFinite }
   init(_ action: Action) {
     self.action = action
     option = action.choices.first ?? ""
@@ -170,10 +182,9 @@ struct Engine {
           case "Media": next.append(try await media(step, f, out))
           case "Text": next.append(try await text(step, f, out))
           default:
-            let prefix = step.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !prefix.isEmpty, !prefix.hasPrefix("."), !prefix.contains(":"),
-              !prefix.contains("/")
-            else { throw Problem("Choose a visible name without a slash or colon.") }
+            guard let prefix = step.renamePrefix else {
+              throw Problem("Choose a visible name without a slash or colon.")
+            }
             let suffix = f.pathExtension.isEmpty ? "" : "." + f.pathExtension
             next.append(
               try Export.copy(f, to: out, name: prefix + String(format: " %03d", i + 1) + suffix))

@@ -54,7 +54,10 @@ struct ShelfView: View {
   @Environment(\.accessibilityReduceMotion) var reduce
   @FocusState var search: Bool
   @State private var tableFocused = false
+  @State private var workflows: WorkflowMatches?
   var body: some View {
+    let request = m.workflowRequest
+    let showWorkflow = request != nil && workflows != nil
     let options = m.history ? [] : Conversion.options(for: m.inputs)
     VStack(spacing: 0) {
       HStack(spacing: 10) {
@@ -81,7 +84,7 @@ struct ShelfView: View {
         menu(options)
         Glyph("xmark", "Hide Drop") { App.shared.hide() }
           .help("Hide Drop. Click the stack in the menu bar to show it again.")
-      }.padding(.horizontal, 13).frame(height: 46)
+      }.padding(.horizontal, 13).frame(height: showWorkflow ? 42 : 46)
       if m.history && (m.state.capture || !m.state.history.isEmpty) {
         HStack {
           TextField("Search clipboard history", text: $m.query).textFieldStyle(.roundedBorder)
@@ -144,14 +147,28 @@ struct ShelfView: View {
         }
       }
       .padding(.horizontal, 10)
-      footer(options).padding(.horizontal, 12).padding(.top, 10).controlSize(.large)
+      if showWorkflow, let workflows {
+        workflowRow(workflows)
+          .id(workflows.id)
+          .padding(.horizontal, 14).padding(.top, 4)
+          .disabled(
+            workflows.request != request || m.task != nil || m.pane != nil || m.message != nil)
+      }
+      footer(options).padding(.horizontal, 12).padding(.top, showWorkflow ? 4 : 10)
+        .controlSize(.large)
     }.padding(.bottom, 10).background(.ultraThinMaterial).tint(ocean)
+      .task(id: request) {
+        let results = await request?.matches()
+        guard !Task.isCancelled else { return }
+        workflows = results
+      }
+      .onChange(of: showWorkflow) { App.shared.fitContent(workflow: showWorkflow) }
       .onChange(of: m.shelf.entries.count) { old, new in
-        App.shared.fitContent()
+        App.shared.fitContent(workflow: showWorkflow)
         if new > old && !m.history && m.pane == nil { App.shared.panel.focusItems() }
       }
       .onChange(of: m.history) {
-        App.shared.fitContent()
+        App.shared.fitContent(workflow: showWorkflow)
         if !m.history { App.shared.panel.focusItems() }
       }
       .animation(reduce ? nil : .easeOut(duration: 0.15), value: m.history)
@@ -179,6 +196,57 @@ struct ShelfView: View {
       ) {
         Button("OK") { m.message = nil }
       }
+  }
+
+  private func workflowRow(_ workflows: WorkflowMatches) -> some View {
+    let request = workflows.request
+    let recipe = workflows.first
+    let destination = recipe.destination?.shortPath ?? "Drop"
+    let summary = "Run \(recipe.name) on \(request.scope). Save to \(destination)"
+    let steps = recipe.steps.map { $0.action.title }.joined(separator: " → ")
+    let cautions = recipe.steps.compactMap { $0.action.caution(batch: request.items.count > 1) }
+    return HStack(spacing: 6) {
+      Button {
+        if let event = NSApp.currentEvent {
+          if event.type == .keyDown && event.isARepeat { return }
+          if event.type == .leftMouseUp && event.clickCount > 1 { return }
+        }
+        m.runWorkflow(recipe, from: workflows)
+      } label: {
+        HStack(spacing: 8) {
+          Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint)
+          VStack(alignment: .leading, spacing: 1) {
+            Text(recipe.name).font(.system(size: 13, weight: .medium))
+            HStack(spacing: 4) {
+              Text(request.scope)
+              Image(systemName: "arrow.right")
+              if recipe.destination != nil { Image(systemName: "folder") }
+              Text(recipe.destination?.lastPathComponent ?? "Drop")
+            }.font(.caption).foregroundStyle(.secondary)
+          }.lineLimit(1).truncationMode(.middle)
+          Spacer(minLength: 0)
+          Text("⌘1").font(.callout).foregroundStyle(.secondary).fixedSize()
+        }.frame(height: 36).contentShape(Rectangle())
+      }
+      .buttonStyle(.borderless).foregroundStyle(.primary)
+      .keyboardShortcut("1")
+      .help(([summary + " (⌘1)", steps] + cautions).joined(separator: "\n"))
+      .accessibilityLabel(summary)
+      if !workflows.others.isEmpty {
+        Menu {
+          Section("Run on \(request.scope)") {
+            ForEach(workflows.others) { other in
+              Button("\(other.name) → \(other.destination?.shortPath ?? "Drop")") {
+                m.runWorkflow(other, from: workflows)
+              }
+            }
+          }
+        } label: {
+          Image(systemName: "chevron.down").frame(width: 24, height: 28).contentShape(Rectangle())
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.primary)
+          .help("More matching workflows").accessibilityLabel("More matching workflows")
+      }
+    }
   }
 
   private func savedStatus(_ notice: Model.Notice) -> some View {
