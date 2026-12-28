@@ -116,7 +116,7 @@ extension Engine {
     var image = try sourceImage(file)
     switch s.action {
     case .resize:
-      guard let n = Int(s.value), (1...16000).contains(n) else {
+      guard let n = s.resizeEdge else {
         throw Problem("Choose a size from 1 to 16,000 pixels.")
       }
       let scale = Double(n) / Double(max(image.width, image.height))

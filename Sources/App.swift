@@ -199,13 +199,13 @@ final class App: NSObject, NSApplicationDelegate {
   }
   // Expand downwards for more files, preserving a manually resized window.
   private var automaticHeight: CGFloat = 232
-  func fitContent() {
+  func fitContent(workflow: Bool = false) {
     guard let panel, abs(panel.frame.height - automaticHeight) < 1, !panel.inLiveResize else {
       return
     }
     let count = model.shelf.entries.count
-    let height: CGFloat =
-      model.history ? 358 : (count == 0 ? 232 : 125 + 55 * CGFloat(min(count, 5)))
+    let populatedHeight: CGFloat = 125 + 55 * CGFloat(min(count, 5)) + (workflow ? 30 : 0)
+    let height: CGFloat = model.history ? 358 : (count == 0 ? 232 : populatedHeight)
     guard height != automaticHeight else { return }
     var frame = panel.frame
     frame.origin.y = max(panel.screen?.visibleFrame.minY ?? 0, frame.maxY - height)

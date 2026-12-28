@@ -460,6 +460,7 @@ extension App {
       } catch { check(!blocked.appendingPathComponent("Coast.png").present, "Denied export") }
       try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blocked.path)
       try await verifyRecovery(root, note, img, check)
+      try await verifyWorkflows(root, note, img, check)
       let stale = try m.vault.newFolder()
       try Data([1, 2]).write(to: stale.appendingPathComponent("unfinished.mov"))
       m.save()
@@ -628,6 +629,130 @@ extension App {
     } catch { record("FAIL " + String(describing: error)) }
     // Quit from the run loop as the menu does. Inside this task, nothing else could finish first.
     NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+  }
+
+  @MainActor private func verifyWorkflows(
+    _ root: URL, _ note: URL, _ image: URL, _ check: (Bool, String) -> Void
+  ) async throws {
+    func accepts(_ steps: [Action], _ extensions: [String]) -> Bool {
+      Recipe(steps: steps.map(Step.init)).accepts(
+        Set(extensions.map { FileKind(ext: $0) }), count: extensions.count)
+    }
+    check(
+      accepts([.ocr, .clean, .qr, .resize], ["png"]) && !accepts([.ocr, .resize], ["png"])
+        && !accepts([.rename, .resize], ["png", "txt"]) && !accepts([], ["png"]),
+      "Workflow shortcuts check each step and every selected type")
+    check(
+      accepts([.extract, .normalize, .audio], ["mov"]) && !accepts([.extract, .video], ["mov"])
+        && accepts([.gif, .resize], ["mov"]) && !accepts([.trim, .audio], ["wav", "mov"]),
+      "Workflow shortcuts follow audio, video and GIF outputs")
+    check(
+      accepts([.merge, .rotate], ["pdf", "pdf"]) && !accepts([.merge], ["pdf"])
+        && !accepts([.merge, .merge], ["pdf", "pdf"])
+        && accepts([.split, .merge], ["pdf", "pdf"]),
+      "Merge requires multiple PDFs at that step")
+    check(
+      accepts([.organize, .rename, .zip], ["png", "txt"])
+        && !accepts([.organize, .rename, .resize], ["png"])
+        && !accepts([.zip, .clean], ["txt"]) && accepts([.inspect, .clean], ["png"])
+        && !Action.clean.accepts(FileKind(ext: "txt", folder: true)),
+      "Folder, archive and report outputs keep their actual types")
+
+    var resize = Step(.resize), trim = Step(.trim), rename = Step(.rename)
+    resize.value = "0"
+    trim.duration = -1
+    rename.value = "../Trip"
+    check(
+      !Recipe(steps: [resize]).accepts([FileKind(ext: "png")], count: 1)
+        && !Recipe(steps: [trim]).accepts([FileKind(ext: "mov")], count: 1)
+        && !Recipe(steps: [rename]).accepts([FileKind(ext: "txt")], count: 1),
+      "Invalid size, duration and name do not get a shortcut")
+    let missing = WorkflowRequest(
+      items: [Entry(url: note), Entry(url: root.appendingPathComponent("Gone.txt"))],
+      recipes: [Recipe(steps: [Step(.clean)])], all: true)
+    check(await missing.matches() == nil, "A missing item hides the entire shortcut")
+
+    let model = Model(Vault(base: root.appendingPathComponent("Workflow shelf")))
+    let destination = try directory(root.appendingPathComponent("Workflow exports"))
+    let clean = Recipe(name: "Tidy", steps: [Step(.clean)])
+    let export = Recipe(name: "Tidy", steps: [Step(.clean)], destination: destination)
+    let archive = Recipe(name: "Pack", steps: [Step(.zip)])
+    let text = Entry(url: note), photo = Entry(url: image)
+    model.state.recipes = [archive, clean, export]
+    check(model.workflowRequest == nil, "No shortcut on an empty shelf")
+    model.add([text, photo])
+    model.selection = []
+    let mixed = await model.workflowRequest?.matches()
+    check(
+      mixed?.first == archive && mixed?.others.isEmpty == true && mixed?.request.all == true,
+      "Only whole-list workflows match a mixed shelf without a selection")
+    model.selection = [text.id]
+    guard let matches = await model.workflowRequest?.matches() else {
+      throw Problem("Missing text workflow shortcuts")
+    }
+    check(
+      matches.first == clean && Array(matches.others) == [export, archive],
+      "Type-specific workflows come first in saved order, including duplicate names")
+    model.selection = [photo.id]
+    model.runWorkflow(export, from: matches)
+    check(model.task == nil, "A stale shortcut cannot run on a different selection")
+    model.selection = [text.id]
+    model.toggleHistory()
+    model.runWorkflow(export, from: matches)
+    check(model.task == nil && model.workflowRequest == nil, "No workflow runs from history")
+    model.toggleHistory()
+    model.pane = .editor
+    model.runWorkflow(export, from: matches)
+    check(model.task == nil, "A sheet blocks the shelf shortcut")
+    model.pane = nil
+
+    let original = model.shelf
+    let undo = model.undoShelf
+    model.runWorkflow(export, from: matches)
+    model.runWorkflow(export, from: matches)
+    await model.task?.value
+    let first = model.notice?.copies.first
+    model.runWorkflow(export, from: matches)
+    await model.task?.value
+    check(
+      try fm.contentsOfDirectory(atPath: destination.path).count == 2
+        && first != model.notice?.copies.first && first?.present == true
+        && model.shelf == original && model.undoShelf == undo && model.inputs == [note],
+      "Overlapping runs are ignored and intentional reruns export distinct copies without changing Undo")
+    model.runWorkflow(clean, from: matches)
+    model.task?.cancel()
+    await model.task?.value
+    check(
+      model.shelf == original && model.notice?.text == "Cancelled" && model.task == nil,
+      "Cancellation leaves the shelf intact and permits another run")
+    model.runWorkflow(clean, from: matches)
+    await model.task?.value
+    check(
+      model.picked.count == 1 && model.picked.first?.url.under(model.vault.store) == true
+        && model.picked.first?.convertedFormat == nil,
+      "A workflow without a destination selects its result in Drop")
+    model.undo()
+    check(model.shelf == original && first?.present == true, "Undo keeps previous workflow exports")
+
+    model.selection = [text.id]
+    model.draft = export
+    model.draft.destination = note
+    model.saveDraft()
+    model.runWorkflow(export, from: matches)
+    check(model.task == nil, "An edited workflow invalidates its old destination")
+    guard let edited = await model.workflowRequest?.matches() else {
+      throw Problem("Missing edited workflow")
+    }
+    model.runWorkflow(model.draft, from: edited)
+    await model.task?.value
+    check(
+      model.message?.contains("writable destination") == true && model.task == nil
+        && model.shelf == original && model.notice == nil,
+      "Invalid workflow destination reports an error without changing the shelf")
+    model.message = nil
+    model.state.recipes.removeAll()
+    model.runWorkflow(clean, from: edited)
+    check(model.task == nil && model.workflowRequest == nil, "Deleted shortcuts cannot run")
   }
 
   @MainActor private func verifyRecovery(

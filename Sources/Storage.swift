@@ -39,6 +39,10 @@ extension URL {
 struct FileKind: Hashable {
   let ext: String
   let folder: Bool
+  init(ext: String, folder: Bool = false) {
+    self.ext = ext
+    self.folder = folder
+  }
   init(_ url: URL) {
     ext = url.ext
     folder = url.folder
