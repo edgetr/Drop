@@ -1,0 +1,4 @@
+interface:
+  display_name: "Drop Release"
+  short_description: "Publish Drop for Mac and validate its signed feed"
+  default_prompt: "Use $drop-release to check what changed and prepare the next Drop release."
