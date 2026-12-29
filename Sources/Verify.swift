@@ -296,6 +296,21 @@ extension App {
       panel.table?.undo(undoItem)
       check(m.shelf == original && m.undoShelf == nil, "Undo the pending change after returning")
       m.remove(Set(m.shelf.entries.map(\.id)))
+      if let table = panel.table {
+        m.add((1...16).map { _ in Entry(url: note) })
+        m.selection = []
+        await wait()
+        table.scroll(NSPoint(x: 0, y: 275))
+        let position = table.visibleRect.minY
+        m.toggleHistory()
+        await wait()
+        m.toggleHistory()
+        await wait()
+        check(
+          position > 0 && abs(table.visibleRect.minY - position) < 1 && m.selection.isEmpty,
+          "Back from empty history restores shelf scroll without selecting files")
+        m.undo()
+      }
       m.state.capture = true
       m.monitor(board, source: "Test")
       check(m.state.history.isEmpty, "No retrospective capture")

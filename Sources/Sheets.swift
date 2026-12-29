@@ -112,6 +112,7 @@ struct ShareSheet: View {
   @State private var copiedLink: String?
   @State private var copyError: String?
   @State private var expired = false
+  @State private var listHeight: CGFloat = 120
   var body: some View {
     VStack(spacing: 16) {
       Text("Share with QR code").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -131,9 +132,24 @@ struct ShareSheet: View {
         ProgressView("Preparing download…")
       } else {
         if expired { Text("Sharing expired.").font(.headline) }
-        Text(m.picked.map { $0.title }.joined(separator: ", ")).lineLimit(4)
+        let items = m.picked
+        if items.count == 1, let item = items.first {
+          Text(item.title).fixedSize(horizontal: false, vertical: true)
+        } else {
+          VStack(alignment: .leading, spacing: 6) {
+            Text("\(items.count) selected").font(.headline)
+            ScrollView {
+              VStack(alignment: .leading, spacing: 5) {
+                ForEach(items) { item in
+                  Text(item.title).fixedSize(horizontal: false, vertical: true)
+                }
+              }.frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+            }.frame(height: min(listHeight, 120)).scrollBounceBehavior(.basedOnSize)
+          }
+        }
         Text(
-          "Anyone on your network who has the link can download \(m.picked.count == 1 ? "this file" : "these files"). The connection isn’t encrypted, so only share on a network you trust."
+          "Anyone on your network who has the link can download \(items.count == 1 ? "this file" : "these files"). The connection isn’t encrypted, so only share on a network you trust."
         ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         Picker("Expires after", selection: $minutes) {
           ForEach([1, 5, 10, 30], id: \.self) { n in Text("\(n) min") }

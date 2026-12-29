@@ -72,27 +72,31 @@ dialog.addEventListener("keydown", (event) => {
 });
 const features = [...document.querySelectorAll(".options details")];
 const illustrations = document.querySelectorAll(".art");
+function linkedFeature() {
+  if (location.hash === "#features") return null;
+  return features.find((item) => "#" + item.id === location.hash) ?? features[0];
+}
 // A switch can fire two toggle events. Read the final group state on either one.
 function syncFeature() {
   const index = features.findIndex((item) => item.open);
   illustrations.forEach((art, i) => (art.hidden = i !== Math.max(0, index)));
-  const hash = index === -1 ? "#features" : "#" + features[index].id;
-  if (index === 0 && (!location.hash || location.hash === "#top")) return;
-  if (location.hash !== hash) history.replaceState(null, "", hash);
+  const current = features[index] ?? null;
+  // Restoring a link (or the second toggle event) must not erase Forward.
+  if (current !== linkedFeature()) {
+    history.pushState(null, "", current ? "#" + current.id : "#features");
+  }
 }
 function openLinked() {
-  const linked = features.find((item) => "#" + item.id === location.hash);
-  if (linked) {
-    linked.open = true;
-    // Expanding a row changes the position of the fragment target.
-    linked.scrollIntoView({ behavior: "instant" });
-  } else if (location.hash === "#features") {
-    features.forEach((item) => (item.open = false));
-    document.getElementById("features").scrollIntoView({ behavior: "instant" });
-  }
+  const linked = linkedFeature();
+  features.forEach((item) => (item.open = item === linked));
 }
 features.forEach((item) => item.addEventListener("toggle", syncFeature));
 openLinked();
+// Align a direct link after expanding its text. Let history traversal restore scroll.
+const initialFeature = linkedFeature();
+if (initialFeature && location.hash === "#" + initialFeature.id) {
+  initialFeature.scrollIntoView({ behavior: "instant" });
+}
 addEventListener("hashchange", openLinked);
 
 // Keep a working, version-pinned download if GitHub is unavailable or rate-limits requests.
