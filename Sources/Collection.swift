@@ -162,7 +162,16 @@ struct CollectionList: NSViewRepresentable {
       prompt
         ? "Drop files here. Press Command O to choose files or Command V to paste. Reopen Drop from the stack in the menu bar."
         : model.history ? "Clipboard history" : "Drop items")
-    let updated = d.entries != entries
+    // The same table shows both lists. A fresh search starts at its first result,
+    // while Back should return to the exact part of the shelf we left.
+    let query = model.history ? model.query : nil
+    let switching = (query == nil) != (d.query == nil)
+    let resetHistory = model.history && query != d.query
+    if switching && model.history {
+      d.shelfPosition = (d.entries, table.visibleRect.origin)
+    }
+    d.query = query
+    let updated = switching || d.entries != entries
     if updated {
       d.entries = entries
       table.reloadData()
@@ -171,7 +180,11 @@ struct CollectionList: NSViewRepresentable {
     if index != table.selectedRowIndexes {
       table.selectRowIndexes(index, byExtendingSelection: false)
     }
-    if updated, let first = index.first, let last = index.last {
+    if resetHistory {
+      table.scroll(.zero)
+    } else if !model.history, let previous = d.shelfPosition, previous.entries == entries {
+      table.scroll(previous.origin)
+    } else if updated, let first = index.first, let last = index.last {
       // Keep the whole converted batch in view when it fits.
       let batch = table.rect(ofRow: first).union(table.rect(ofRow: last))
       if batch.height <= table.visibleRect.height {
@@ -180,9 +193,13 @@ struct CollectionList: NSViewRepresentable {
         table.scrollRowToVisible(first)
       }
     }
+    // Adding from history changes the shelf. Keep the new selection in view instead.
+    if !model.history { d.shelfPosition = nil }
   }
   final class Delegate: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     var entries = [Entry](), syncing = false
+    var query: String?
+    var shelfPosition: (entries: [Entry], origin: NSPoint)?
     let model: Model
     init(_ model: Model) { self.model = model }
     @objc func preview() { model.quickLook() }
